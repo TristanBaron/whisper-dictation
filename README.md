@@ -16,14 +16,14 @@ Pensée pour être auto-hébergée et utilisable sans aucune configuration techn
 ```yaml
 services:
   dictee-whisper:
-    image: ghcr.io/TON_USER/dictee-whisper:latest
-    container_name: dictee-whisper
+    image: ghcr.io/tristanbaron/whisper-dictation:latest
+    container_name: whisper-dictation
     restart: unless-stopped
     ports:
       - "7860:7860"
     volumes:
       # Persiste le modèle Hugging Face (~1.6 Go) pour éviter de le retélécharger
-      - /mnt/tank/apps/dictee/cache:/root/.cache/huggingface
+      - /mnt/tank/configs/whisper-dictation/cache:/root/.cache/huggingface
     environment:
       - OMP_NUM_THREADS=6
       - GRADIO_SERVER_NAME=0.0.0.0
@@ -38,10 +38,12 @@ services:
 | :--- | :--- | :--- |
 | `OMP_NUM_THREADS` | Nombre de threads CPU alloués à Whisper | `6` |
 | `GRADIO_SERVER_NAME` | Adresse d'écoute du serveur web | `0.0.0.0` |
+| `MODEL_IDLE_TIMEOUT` | Temps d'inactivité (en secondes) avant le déchargement du modèle | `600` |
+
 
 ## Configuration Reverse Proxy (Nginx)
 
-Gradio utilise des WebSockets pour la barre de progression en temps réel. Pense à ajouter ces directives dans ton bloc `server` Nginx (ainsi qu'une limite d'upload adaptée aux gros fichiers `.wav`) :
+Gradio utilise des WebSockets pour la barre de progression en temps réel. Pensez à ajouter ces directives dans le bloc `server` Nginx (ainsi qu'une limite d'upload adaptée aux gros fichiers `.wav`) :
 
 ```nginx
 client_max_body_size 500M;
