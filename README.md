@@ -2,7 +2,7 @@
 
 Interface web ultra-minimaliste basée sur **Gradio**, **faster-whisper** et **python-docx**. Elle permet de déposer un fichier audio (`.mp3`, `.wav`, `.m4a`, etc.), de suivre la progression de la transcription en temps réel, et de télécharger directement un document **Word (`.docx`)** propre.
 
-Pensée pour être auto-hébergée et utilisable sans aucune configuration technique par l'utilisateur final.
+Pensée pour être auto-hébergée (notamment sur **TrueNAS SCALE**) et utilisable sans aucune configuration technique par l'utilisateur final.
 
 ## Fonctionnalités
 
@@ -16,13 +16,57 @@ Pensée pour être auto-hébergée et utilisable sans aucune configuration techn
 ```yaml
 services:
   dictee-whisper:
-    image: ghcr.io/tristanbaron/whisper-dictation:latest
-    container_name: whisper-dictation
+    image: ghcr.io/TON_USER/dictee-whisper:latest
+    container_name: dictee-whisper
     restart: unless-stopped
     ports:
       - "7860:7860"
     volumes:
-      - /mnt/tank/configs/whisper-dictation/cache:/root/.cache/huggingface
+      # Persiste le modèle Hugging Face (~1.6 Go) pour éviter de le retélécharger
+      - /mnt/tank/apps/dictee/cache:/root/.cache/huggingface
     environment:
       - OMP_NUM_THREADS=6
       - GRADIO_SERVER_NAME=0.0.0.0
+```
+
+> **Note :** Au premier lancement, le conteneur télécharge automatiquement le modèle `large-v3-turbo` dans le volume monté.
+
+## Variables d'environnement
+
+| Variable | Description | Défaut |
+| :--- | :--- | :--- |
+| `OMP_NUM_THREADS` | Nombre de threads CPU alloués à Whisper | `6` |
+| `GRADIO_SERVER_NAME` | Adresse d'écoute du serveur web | `0.0.0.0` |
+
+## Configuration Reverse Proxy (Nginx)
+
+Gradio utilise des WebSockets pour la barre de progression en temps réel. Pense à ajouter ces directives dans ton bloc `server` Nginx (ainsi qu'une limite d'upload adaptée aux gros fichiers `.wav`) :
+
+```nginx
+client_max_body_size 500M;
+proxy_http_version 1.1;
+proxy_set_header Upgrade $http_upgrade;
+proxy_set_header Connection "upgrade";
+proxy_read_timeout 3600s;
+```
+
+## Structure du projet
+
+```text
+dictee-whisper/
+├── app.py                              # Application Gradio + transcription Whisper + export .docx
+├── Dockerfile                          # Image Python 3.11-slim + ffmpeg
+├── requirements.txt                    # Dépendances Python
+└── .github/
+    └── workflows/
+        └── docker-publish.yml          # Build & push automatique vers GHCR
+```
+
+## Développement local
+
+```bash
+pip install -r requirements.txt
+python app.py
+```
+
+L'interface est ensuite accessible sur `http://localhost:7860`. *(Nécessite `ffmpeg` installé sur le système).*
