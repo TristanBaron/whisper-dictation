@@ -276,4 +276,14 @@ with gr.Blocks(title="Dictée -> Word") as demo:
         outputs=info_markdown,
     )
 
-demo.launch(server_name="0.0.0.0", server_port=7860, theme=gr.themes.Soft())
+auth_user = os.getenv("AUTH_USER")
+auth_pass = os.getenv("AUTH_PASS")
+auth = (auth_user, auth_pass) if (auth_user and auth_pass) else None
+
+demo.launch(
+    server_name="0.0.0.0",
+    server_port=7860,
+    theme=gr.themes.Soft(),
+    auth=auth,
+    auth_message="Connectez-vous pour accéder à la transcription audio.",
+)

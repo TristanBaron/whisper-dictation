@@ -26,8 +26,9 @@ services:
       - /mnt/tank/configs/whisper-dictation/cache:/root/.cache/huggingface
     environment:
       - OMP_NUM_THREADS=6
-      - GRADIO_SERVER_NAME=0.0.0.0
       - MODEL_IDLE_TIMEOUT=600 # 10 minutes
+      - AUTH_USER=user
+      - AUTH_PASS=passwd
 ```
 
 > **Note :** Au premier lancement, le conteneur télécharge automatiquement le modèle `large-v3-turbo` dans le volume monté.
@@ -37,8 +38,10 @@ services:
 | Variable | Description | Défaut |
 | :--- | :--- | :--- |
 | `OMP_NUM_THREADS` | Nombre de threads CPU alloués à Whisper | `6` |
-| `GRADIO_SERVER_NAME` | Adresse d'écoute du serveur web | `0.0.0.0` |
 | `MODEL_IDLE_TIMEOUT` | Temps d'inactivité (en secondes) avant le déchargement du modèle | `600` |
+| `AUTH_USER` | Nom d'utilisateur pour la connexion | `user` |
+| `AUTH_PASS` | Mot de passe pour la connexion | `passwd` |
+(Si AUTH_USER & AUTH_PASS ne sont pas définis, désactive la page de connexion)
 
 
 ## Configuration Reverse Proxy (Nginx)

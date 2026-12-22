@@ -9,5 +9,6 @@ services:
       - /mnt/tank/configs/whisper-dictation/cache:/root/.cache/huggingface
     environment:
       - OMP_NUM_THREADS=6
-      - GRADIO_SERVER_NAME=0.0.0.0
       - MODEL_IDLE_TIMEOUT=600 # 10 minutes
+      - AUTH_USER=user
+      - AUTH_PASS=passwd
