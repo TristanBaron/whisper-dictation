@@ -2,7 +2,7 @@
 
 Interface web ultra-minimaliste basée sur **Gradio**, **faster-whisper** et **python-docx**. Elle permet de déposer un fichier audio (`.mp3`, `.wav`, `.m4a`, etc.), de suivre la progression de la transcription en temps réel, et de télécharger directement un document **Word (`.docx`)** propre.
 
-Pensée pour être auto-hébergée (notamment sur **TrueNAS SCALE**) et utilisable sans aucune configuration technique par l'utilisateur final.
+Pensée pour être auto-hébergée et utilisable sans aucune configuration technique par l'utilisateur final.
 
 ## Fonctionnalités
 
@@ -27,6 +27,7 @@ services:
     environment:
       - OMP_NUM_THREADS=6
       - GRADIO_SERVER_NAME=0.0.0.0
+      - MODEL_IDLE_TIMEOUT=600 # 10 minutes
 ```
 
 > **Note :** Au premier lancement, le conteneur télécharge automatiquement le modèle `large-v3-turbo` dans le volume monté.
