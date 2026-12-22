@@ -112,33 +112,54 @@ def transcribe_to_docx(audio_path, progress=gr.Progress()):
 # Interface ultra-minimaliste, sans aucun réglage technique
 with gr.Blocks(title="Dictée -> Word") as demo:
     gr.Markdown("# 🎙️ Transformer un audio en document Word")
-    gr.Markdown("1. Déposez votre fichier audio ci-dessous.\n2. Cliquez sur **Lancer la transcription**.\n3. Patientez quelques instants puis téléchargez le fichier Word.")
+    gr.Markdown(
+        "1. Déposez votre fichier audio ci-dessous.\n"
+        "2. Cliquez sur **Lancer la transcription**.\n"
+        "3. Patientez quelques instants puis téléchargez le fichier Word."
+    )
 
     with gr.Row():
         audio_input = gr.File(
             label="Déposez le fichier audio ici (.mp3, .wav, .m4a...)",
             file_types=["audio"],
-            type="filepath"
+            type="filepath",
         )
 
-    btn = gr.Button("Lancer la transcription", variant="primary", size="lg")
+    with gr.Row():
+        btn = gr.Button("Lancer la transcription", variant="primary", size="lg")
+        clear_btn = gr.Button(
+            "🔄 Choisir un autre fichier audio",
+            variant="secondary",
+            size="lg",
+            visible=False,
+        )
 
     docx_output = gr.DownloadButton(
         label="📥 Télécharger votre document Word (.docx)",
         variant="secondary",
-        size="lg", visible=False)
+        size="lg",
+        visible=False,
+    )
     text_preview = gr.Textbox(label="Aperçu du texte", lines=10, interactive=False)
 
     btn.click(
         fn=transcribe_to_docx,
         inputs=audio_input,
-        outputs=[docx_output, text_preview]
+        outputs=[docx_output, text_preview],
     )
-    
-    # Cache l'ancien bouton de téléchargement dès qu'un nouveau fichier est déposé
+
+    # Vide le fichier audio, cache le bouton de téléchargement, le bouton effacer et l'aperçu
+    clear_btn.click(
+        fn=lambda: (None, gr.DownloadButton(visible=False), gr.Button(visible=False), ""),
+        outputs=[audio_input, docx_output, clear_btn, text_preview],
+    )
+
+    # Cache l'ancien bouton de téléchargement et affiche le bouton effacer uniquement si un fichier est présent
     audio_input.change(
-        fn=lambda: (gr.DownloadButton(visible=False), ""),
-        outputs=[docx_output, text_preview])
+        fn=lambda f: (gr.DownloadButton(visible=False), gr.Button(visible=bool(f)), ""),
+        inputs=audio_input,
+        outputs=[docx_output, clear_btn, text_preview],
+    )
 
 # Lancement (root_path si tu le mets derrière un sous-dossier, sinon laisse vide)
 demo.launch(server_name="0.0.0.0", server_port=7860, theme=gr.themes.Soft())
