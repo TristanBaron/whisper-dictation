@@ -1,0 +1,3 @@
+gradio
+faster-whisper
+python-docx

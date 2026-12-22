@@ -1,0 +1,12 @@
+services:
+  dictee-whisper:
+    image: ghcr.io/tristanbaron/whisper-dictation:latest
+    container_name: whisper-dictation
+    restart: unless-stopped
+    ports:
+      - "7860:7860"
+    volumes:
+      - /mnt/tank/configs/whisper-dictation/cache:/root/.cache/huggingface
+    environment:
+      - OMP_NUM_THREADS=6
+      - GRADIO_SERVER_NAME=0.0.0.0
