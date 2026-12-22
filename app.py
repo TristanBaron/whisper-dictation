@@ -8,7 +8,7 @@ model = WhisperModel("large-v3-turbo", device="cpu", compute_type="int8", cpu_th
 
 def transcribe_to_docx(audio_path, progress=gr.Progress()):
     if not audio_path:
-        return None, "Veuillez d'abord déposer un fichier audio."
+        return gr.DownloadButton(visible=False), "Veuillez d'abord déposer un fichier audio."
 
     progress(0.05, desc="Analyse du fichier audio...")
     
@@ -40,10 +40,12 @@ def transcribe_to_docx(audio_path, progress=gr.Progress()):
     doc.save(output_path)
 
     progress(1.0, desc="Terminé !")
-    return output_path, "\n\n".join(full_text)
+    return gr.DownloadButton(
+        label=f"📥 Télécharger « {base_name}.docx »",
+        value=output_path, visible=True), "\n\n".join(full_text)
 
 # Interface ultra-minimaliste, sans aucun réglage technique
-with gr.Blocks(title="Dictée -> Word", theme=gr.themes.Soft()) as demo:
+with gr.Blocks(title="Dictée -> Word") as demo:
     gr.Markdown("# 🎙️ Transformer un audio en document Word")
     gr.Markdown("1. Déposez votre fichier audio ci-dessous.\n2. Cliquez sur **Lancer la transcription**.\n3. Patientez quelques instants puis téléchargez le fichier Word.")
 
@@ -56,7 +58,10 @@ with gr.Blocks(title="Dictée -> Word", theme=gr.themes.Soft()) as demo:
 
     btn = gr.Button("Lancer la transcription", variant="primary", size="lg")
 
-    docx_output = gr.File(label="📥 Télécharger votre document Word (.docx)")
+    docx_output = gr.DownloadButton(
+        label="📥 Télécharger votre document Word (.docx)",
+        variant="secondary",
+        size="lg", visible=False)
     text_preview = gr.Textbox(label="Aperçu du texte", lines=10, interactive=False)
 
     btn.click(
@@ -64,6 +69,11 @@ with gr.Blocks(title="Dictée -> Word", theme=gr.themes.Soft()) as demo:
         inputs=audio_input,
         outputs=[docx_output, text_preview]
     )
+    
+    # Cache l'ancien bouton de téléchargement dès qu'un nouveau fichier est déposé
+    audio_input.change(
+        fn=lambda: (gr.DownloadButton(visible=False), ""),
+        outputs=[docx_output, text_preview])
 
 # Lancement (root_path si tu le mets derrière un sous-dossier, sinon laisse vide)
-demo.launch(server_name="0.0.0.0", server_port=7860)
+demo.launch(server_name="0.0.0.0", server_port=7860, theme=gr.themes.Soft())
