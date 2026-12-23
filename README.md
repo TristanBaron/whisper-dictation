@@ -45,6 +45,7 @@ services:
 | `MODEL_IDLE_TIMEOUT` | Temps d'inactivité (en secondes) avant le déchargement du modèle | `600` |
 | `AUTH_USER` | Nom d'utilisateur pour la connexion | aucun |
 | `AUTH_PASS` | Mot de passe pour la connexion | aucun |
+
 (Si AUTH_USER & AUTH_PASS ne sont pas définis, désactive la page de connexion)
 
 

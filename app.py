@@ -166,7 +166,8 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
     with worker_lock:
         completed = False
         try:
-            progress(0.02, desc="Chargement du modèle...")
+            if worker is None or worker.poll() is not None:
+                progress(0.02, desc="Chargement du modèle...")
             job_dir = tempfile.mkdtemp(prefix=JOB_PREFIX)
             full_text = []
             created_docx_paths = []
@@ -177,11 +178,6 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
 
             for idx, audio_path in enumerate(audio_paths, start=1):
                 base_name = unique_name(os.path.splitext(os.path.basename(audio_path))[0], used_names)
-                progress(
-                    (idx - 1) / total_files,
-                    desc=f"Fichier {idx}/{total_files} ({base_name}) : analyse...",
-                )
-
                 if merged_doc is not None:
                     current_doc = merged_doc
                     if total_files > 1:
@@ -194,6 +190,12 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
 
                 total_duration = 1.0
                 for message in transcribe(audio_path):
+                    if message["type"] == "loaded":
+                        progress(
+                            max(0.02, (idx - 1) / total_files),
+                            desc=f"Fichier {idx}/{total_files} ({base_name}) : analyse...",
+                        )
+                        continue
                     if message["type"] == "info":
                         total_duration = message["duration"] or 1.0
                         continue
