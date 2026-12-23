@@ -110,7 +110,7 @@ def on_merge_toggle(files, merge_into_one):
 
 def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
     if not audio_paths:
-        return gr.DownloadButton(visible=False), "Veuillez d'abord déposer au moins un fichier audio."
+        return gr.DownloadButton(visible=False), gr.Button(visible=False), "Veuillez d'abord déposer au moins un fichier audio."
 
     if isinstance(audio_paths, str):
         audio_paths = [audio_paths]
@@ -192,11 +192,15 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
             btn_label = f"📥 Télécharger tous les fichiers Word (« {output_name} »)"
 
         progress(1.0, desc="Terminé !")
-        return gr.DownloadButton(
-            label=btn_label,
-            value=output_path,
-            visible=True,
-        ), "\n\n".join(full_text)
+        return (
+            gr.DownloadButton(
+                label=btn_label,
+                value=output_path,
+                visible=True,
+            ),
+            gr.Button(visible=True),
+            "\n\n".join(full_text),
+        )
 
     finally:
         release_model()
@@ -246,7 +250,7 @@ with gr.Blocks(title="Dictée -> Word") as demo:
     btn.click(
         fn=transcribe_to_docx,
         inputs=[audio_input, merge_checkbox],
-        outputs=[docx_output, text_preview],
+        outputs=[docx_output, clear_btn, text_preview],
     )
 
     # Vide les fichiers audio, cache les boutons et réinitialise le texte
