@@ -163,7 +163,7 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
                 global_pct = min(0.98, ((idx - 1) + file_pct) / total_files)
                 progress(
                     global_pct,
-                    desc=f"Fichier {idx}/{total_files} ({base_name}) — {int(global_pct * 100)}%",
+                    desc=f"Fichier {idx}/{total_files} ({base_name})",
                 )
 
             if merged_doc is not None:
