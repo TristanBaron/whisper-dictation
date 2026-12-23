@@ -1,5 +1,5 @@
 services:
-  dictee-whisper:
+  whisper-dictation:
     image: ghcr.io/tristanbaron/whisper-dictation:latest
     container_name: whisper-dictation
     restart: unless-stopped

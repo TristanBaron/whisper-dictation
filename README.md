@@ -15,7 +15,7 @@ Pensée pour être auto-hébergée et utilisable sans aucune configuration techn
 
 ```yaml
 services:
-  dictee-whisper:
+  whisper-dictation:
     image: ghcr.io/tristanbaron/whisper-dictation:latest
     container_name: whisper-dictation
     restart: unless-stopped
