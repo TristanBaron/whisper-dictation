@@ -1,3 +1,4 @@
-gradio
-faster-whisper
-python-docx
+gradio==6.34.0
+faster-whisper==1.2.1
+python-docx==1.2.0
+av==18.1.1

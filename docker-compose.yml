@@ -11,4 +11,4 @@ services:
       - OMP_NUM_THREADS=6
       - MODEL_IDLE_TIMEOUT=600 # 10 minutes
       - AUTH_USER=user
-      - AUTH_PASS=passwd
+      - AUTH_PASS=CHANGE_ME # Your password

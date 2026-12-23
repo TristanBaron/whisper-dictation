@@ -11,6 +11,10 @@ Pensée pour être auto-hébergée et utilisable sans aucune configuration techn
 - **Export `.docx` natif** : génère un vrai fichier Word avec le même nom que l'audio d'origine, plus un aperçu texte dans la page.
 - **Build automatisé** : image Docker compilée et publiée sur GitHub Container Registry (`ghcr.io`) via GitHub Actions.
 
+## Mémoire et fichiers temporaires
+
+Le modèle tourne dans un processus séparé, arrêté après `MODEL_IDLE_TIMEOUT` secondes d'inactivité : toute sa mémoire est alors rendue au système. Les fichiers audio et les documents générés sont supprimés après 24 h environ.
+
 ## Déploiement (Docker Compose / TrueNAS SCALE)
 
 ```yaml
@@ -28,7 +32,7 @@ services:
       - OMP_NUM_THREADS=6
       - MODEL_IDLE_TIMEOUT=600 # 10 minutes
       - AUTH_USER=user
-      - AUTH_PASS=passwd
+      - AUTH_PASS=CHANGE_ME # à remplacer par ton mot de passe
 ```
 
 > **Note :** Au premier lancement, le conteneur télécharge automatiquement le modèle `large-v3-turbo` dans le volume monté.
@@ -39,18 +43,19 @@ services:
 | :--- | :--- | :--- |
 | `OMP_NUM_THREADS` | Nombre de threads CPU alloués à Whisper | `6` |
 | `MODEL_IDLE_TIMEOUT` | Temps d'inactivité (en secondes) avant le déchargement du modèle | `600` |
-| `AUTH_USER` | Nom d'utilisateur pour la connexion | `user` |
-| `AUTH_PASS` | Mot de passe pour la connexion | `passwd` |
+| `AUTH_USER` | Nom d'utilisateur pour la connexion | aucun |
+| `AUTH_PASS` | Mot de passe pour la connexion | aucun |
 (Si AUTH_USER & AUTH_PASS ne sont pas définis, désactive la page de connexion)
 
 
 ## Configuration Reverse Proxy (Nginx)
 
-Gradio utilise des WebSockets pour la barre de progression en temps réel. Pensez à ajouter ces directives dans le bloc `server` Nginx (ainsi qu'une limite d'upload adaptée aux gros fichiers `.wav`) :
+Gradio utilise le SSE (Server-Sent Events) pour la barre de progression en temps réel. Pensez à ajouter ces directives dans le bloc `server` Nginx (ainsi qu'une limite d'upload adaptée aux gros fichiers `.wav`) :
 
 ```nginx
 client_max_body_size 500M;
 proxy_http_version 1.1;
+proxy_buffering off;
 proxy_set_header Upgrade $http_upgrade;
 proxy_set_header Connection "upgrade";
 proxy_read_timeout 3600s;
@@ -60,12 +65,13 @@ proxy_read_timeout 3600s;
 
 ```text
 dictee-whisper/
-├── app.py                              # Application Gradio + transcription Whisper + export .docx
-├── Dockerfile                          # Image Python 3.11-slim + ffmpeg
+├── app.py                              # Interface Gradio + export .docx
+├── worker.py                           # Transcription Whisper (processus séparé)
+├── Dockerfile                          # Image Python 3.11-slim
 ├── requirements.txt                    # Dépendances Python
 └── .github/
     └── workflows/
-        └── docker-publish.yml          # Build & push automatique vers GHCR
+        └── docker.yml          # Build & push automatique vers GHCR
 ```
 
 ## Développement local
@@ -75,4 +81,4 @@ pip install -r requirements.txt
 python app.py
 ```
 
-L'interface est ensuite accessible sur `http://localhost:7860`. *(Nécessite `ffmpeg` installé sur le système).*
+L'interface est ensuite accessible sur `http://localhost:7860`.

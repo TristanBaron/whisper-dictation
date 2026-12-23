@@ -1,75 +1,116 @@
-import ctypes
-import gc
+import json
 import os
 import re
+import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import time
 import zipfile
 
 import gradio as gr
-from docx import Document
-from faster_whisper import WhisperModel
 
 # Temps d'inactivité avant déchargement (en secondes, ex: 600 = 10 min)
 IDLE_TIMEOUT = int(os.getenv("MODEL_IDLE_TIMEOUT", "600"))
+# Durée de conservation des fichiers audio et des documents générés
+FILES_MAX_AGE = 24 * 3600
+JOB_PREFIX = "dictee-"
+WORKER_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "worker.py")
 
-model = None
+# Le modèle vit dans un processus séparé : l'arrêter rend toute sa mémoire au système.
+worker = None
 last_used = 0.0
-active_jobs = 0
-model_lock = threading.Lock()
+# Tenu pendant toute une transcription : une seule à la fois, et jamais d'arrêt en cours de route.
+worker_lock = threading.Lock()
+
+
+def stop_worker():
+    """Arrête le processus de transcription (worker_lock doit être tenu)."""
+    global worker
+    if worker is None:
+        return
+    worker.kill()
+    worker.wait()
+    for pipe in (worker.stdin, worker.stdout):
+        try:
+            pipe.close()
+        except OSError:
+            pass
+    worker = None
+
+
+def transcribe(audio_path):
+    """Envoie un fichier au processus de transcription et relaie ses messages."""
+    global worker
+    if worker is not None and worker.poll() is not None:
+        stop_worker()
+    if worker is None:
+        worker = subprocess.Popen(
+            [sys.executable, WORKER_SCRIPT],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+
+    worker.stdin.write(json.dumps({"path": audio_path}) + "\n")
+    worker.stdin.flush()
+
+    for line in worker.stdout:
+        message = json.loads(line)
+        if message["type"] == "done":
+            return
+        if message["type"] == "error":
+            raise RuntimeError(message["message"])
+        yield message
+
+    raise RuntimeError("le processus de transcription s'est arrêté (mémoire insuffisante ?)")
+
+
+def purge_old_jobs():
+    limit = time.time() - FILES_MAX_AGE
+    with os.scandir(tempfile.gettempdir()) as entries:
+        for entry in entries:
+            if entry.name.startswith(JOB_PREFIX) and entry.is_dir(follow_symlinks=False):
+                if entry.stat().st_mtime < limit:
+                    shutil.rmtree(entry.path, ignore_errors=True)
+
+
+def background_watcher():
+    while True:
+        time.sleep(30)
+        if worker_lock.acquire(blocking=False):
+            try:
+                if worker is not None and (time.time() - last_used) > IDLE_TIMEOUT:
+                    stop_worker()
+                    print("Modèle Whisper déchargé de la RAM (inactivité).", flush=True)
+            finally:
+                worker_lock.release()
+        try:
+            purge_old_jobs()
+        except OSError as error:
+            print(f"Nettoyage impossible : {error}", flush=True)
+
+
+# Lance le surveillant en tâche de fond
+threading.Thread(target=background_watcher, daemon=True).start()
+
+
+def unique_name(name, used):
+    """'audio' puis 'audio (2)', 'audio (3)'... si le nom est déjà pris."""
+    candidate, n = name, 2
+    while candidate.lower() in used:
+        candidate = f"{name} ({n})"
+        n += 1
+    used.add(candidate.lower())
+    return candidate
 
 
 def natural_sort_key(path):
     """Trie 'audio2.mp3' avant 'audio10.mp3'."""
     name = os.path.basename(path)
     return [int(text) if text.isdigit() else text.lower() for text in re.split(r"(\d+)", name)]
-
-
-def get_model():
-    global model, last_used, active_jobs
-    with model_lock:
-        if model is None:
-            model = WhisperModel(
-                "large-v3-turbo",
-                device="cpu",
-                compute_type="int8",
-                cpu_threads=int(os.getenv("OMP_NUM_THREADS", "6")),
-            )
-        active_jobs += 1
-        last_used = time.time()
-        return model
-
-
-def release_model():
-    global last_used, active_jobs
-    with model_lock:
-        active_jobs = max(0, active_jobs - 1)
-        last_used = time.time()
-
-
-def unload_watcher():
-    global model
-    while True:
-        time.sleep(30)
-        with model_lock:
-            if (
-                model is not None
-                and active_jobs == 0
-                and (time.time() - last_used) > IDLE_TIMEOUT
-            ):
-                del model
-                model = None
-                gc.collect()
-                try:
-                    ctypes.CDLL("libc.so.6").malloc_trim(0)
-                except Exception:
-                    pass
-                print("Modèle Whisper déchargé de la RAM (inactivité).", flush=True)
-
-
-# Lance le surveillant en tâche de fond
-threading.Thread(target=unload_watcher, daemon=True).start()
 
 
 def build_info_text(files, merge_into_one):
@@ -117,97 +158,107 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
     audio_paths = sorted(audio_paths, key=natural_sort_key)
     total_files = len(audio_paths)
 
-    progress(0.02, desc="Chargement du modèle...")
-    m = get_model()
+    from docx import Document  # importé à la demande pour alléger le démarrage
 
-    try:
-        full_text = []
-        created_docx_paths = []
-        merged_doc = Document() if (merge_into_one or total_files == 1) else None
-        if merged_doc is not None:
-            merged_doc.add_heading("Transcription", level=1)
+    global last_used
+    progress(0.02, desc="En attente...")
 
-        for idx, audio_path in enumerate(audio_paths, start=1):
-            base_name = os.path.splitext(os.path.basename(audio_path))[0]
-            progress(
-                (idx - 1) / total_files,
-                desc=f"Fichier {idx}/{total_files} ({base_name}) : analyse...",
-            )
-
-            segments, info = m.transcribe(
-                audio_path,
-                language="fr",
-                beam_size=5,
-                vad_filter=True,
-                vad_parameters=dict(min_silence_duration_ms=500),
-            )
-
-            total_duration = info.duration or 1.0
-
+    with worker_lock:
+        completed = False
+        try:
+            progress(0.02, desc="Chargement du modèle...")
+            job_dir = tempfile.mkdtemp(prefix=JOB_PREFIX)
+            full_text = []
+            created_docx_paths = []
+            used_names = set()
+            merged_doc = Document() if (merge_into_one or total_files == 1) else None
             if merged_doc is not None:
-                current_doc = merged_doc
-                if total_files > 1:
-                    current_doc.add_heading(base_name, level=2)
-                    full_text.append(f"=== {base_name} ===")
-            else:
-                current_doc = Document()
-                current_doc.add_heading(base_name, level=1)
-                full_text.append(f"=== {base_name} ===")
+                merged_doc.add_heading("Transcription", level=1)
 
-            for segment in segments:
-                text = segment.text.strip()
-                if text:
-                    current_doc.add_paragraph(text)
-                    full_text.append(text)
-                file_pct = min(1.0, segment.end / total_duration)
-                global_pct = min(0.98, ((idx - 1) + file_pct) / total_files)
+            for idx, audio_path in enumerate(audio_paths, start=1):
+                base_name = unique_name(os.path.splitext(os.path.basename(audio_path))[0], used_names)
                 progress(
-                    global_pct,
-                    desc=f"Fichier {idx}/{total_files} ({base_name})",
+                    (idx - 1) / total_files,
+                    desc=f"Fichier {idx}/{total_files} ({base_name}) : analyse...",
                 )
 
+                if merged_doc is not None:
+                    current_doc = merged_doc
+                    if total_files > 1:
+                        current_doc.add_heading(base_name, level=2)
+                        full_text.append(f"=== {base_name} ===")
+                else:
+                    current_doc = Document()
+                    current_doc.add_heading(base_name, level=1)
+                    full_text.append(f"=== {base_name} ===")
+
+                total_duration = 1.0
+                for message in transcribe(audio_path):
+                    if message["type"] == "info":
+                        total_duration = message["duration"] or 1.0
+                        continue
+                    text = message["text"]
+                    if text:
+                        current_doc.add_paragraph(text)
+                        full_text.append(text)
+                    file_pct = min(1.0, message["end"] / total_duration)
+                    global_pct = min(0.98, ((idx - 1) + file_pct) / total_files)
+                    progress(
+                        global_pct,
+                        desc=f"Fichier {idx}/{total_files} ({base_name})",
+                    )
+
+                if merged_doc is not None:
+                    if total_files > 1 and idx < total_files:
+                        merged_doc.add_page_break()
+                else:
+                    single_path = os.path.join(job_dir, f"{base_name}.docx")
+                    current_doc.save(single_path)
+                    created_docx_paths.append(single_path)
+
+            # Génération du fichier final à télécharger
             if merged_doc is not None:
-                if total_files > 1 and idx < total_files:
-                    merged_doc.add_page_break()
+                if total_files == 1:
+                    output_name = f"{os.path.splitext(os.path.basename(audio_paths[0]))[0]}.docx"
+                else:
+                    output_name = f"Transcription_{total_files}_fichiers.docx"
+                output_path = os.path.join(job_dir, output_name)
+                merged_doc.save(output_path)
+                btn_label = f"📥 Télécharger « {output_name} »"
             else:
-                single_path = os.path.join(tempfile.gettempdir(), f"{base_name}.docx")
-                current_doc.save(single_path)
-                created_docx_paths.append(single_path)
+                output_name = f"Transcriptions_{total_files}_fichiers.zip"
+                output_path = os.path.join(job_dir, output_name)
+                with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as zf:
+                    for p in created_docx_paths:
+                        zf.write(p, arcname=os.path.basename(p))
+                btn_label = f"📥 Télécharger tous les fichiers Word (« {output_name} »)"
 
-        # Génération du fichier final à télécharger
-        if merged_doc is not None:
-            if total_files == 1:
-                output_name = f"{os.path.splitext(os.path.basename(audio_paths[0]))[0]}.docx"
-            else:
-                output_name = f"Transcription_{total_files}_fichiers.docx"
-            output_path = os.path.join(tempfile.gettempdir(), output_name)
-            merged_doc.save(output_path)
-            btn_label = f"📥 Télécharger « {output_name} »"
-        else:
-            output_name = f"Transcriptions_{total_files}_fichiers.zip"
-            output_path = os.path.join(tempfile.gettempdir(), output_name)
-            with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                for p in created_docx_paths:
-                    zf.write(p, arcname=os.path.basename(p))
-            btn_label = f"📥 Télécharger tous les fichiers Word (« {output_name} »)"
+            progress(1.0, desc="Terminé !")
+            result = (
+                gr.DownloadButton(
+                    label=btn_label,
+                    value=output_path,
+                    visible=True,
+                ),
+                gr.Button(visible=True),
+                "\n\n".join(full_text),
+            )
 
-        progress(1.0, desc="Terminé !")
-        return (
-            gr.DownloadButton(
-                label=btn_label,
-                value=output_path,
-                visible=True,
-            ),
-            gr.Button(visible=True),
-            "\n\n".join(full_text),
-        )
-
-    finally:
-        release_model()
+            completed = True
+            return result
+        except Exception as error:
+            print(f"Échec de la transcription : {error!r}", flush=True)
+            raise gr.Error(f"La transcription a échoué : {error}") from error
+        finally:
+            # Interrompu en cours de route : on repart d'un processus neuf
+            if not completed:
+                stop_worker()
+            last_used = time.time()
 
 
 # Interface ultra-minimaliste, sans aucun réglage technique
-with gr.Blocks(title="Dictée -> Word") as demo:
+# delete_cache : supprime chaque heure les fichiers Gradio de plus de 24 h
+with gr.Blocks(title="Dictée -> Word", delete_cache=(3600, FILES_MAX_AGE)) as demo:
     gr.Markdown("# 🎙️ Transformer un audio en document Word")
     gr.Markdown(
         "1. Déposez un ou plusieurs fichiers audio ci-dessous.\n"
