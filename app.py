@@ -1,9 +1,6 @@
-import json
 import os
 import re
 import shutil
-import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -11,61 +8,12 @@ import zipfile
 
 import gradio as gr
 
-# Temps d'inactivité avant déchargement (en secondes, ex: 600 = 10 min)
-IDLE_TIMEOUT = int(os.getenv("MODEL_IDLE_TIMEOUT", "600"))
+import api
+import transcription
+
 # Durée de conservation des fichiers audio et des documents générés
 FILES_MAX_AGE = 24 * 3600
 JOB_PREFIX = "dictee-"
-WORKER_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "worker.py")
-
-# Le modèle vit dans un processus séparé : l'arrêter rend toute sa mémoire au système.
-worker = None
-last_used = 0.0
-# Tenu pendant toute une transcription : une seule à la fois, et jamais d'arrêt en cours de route.
-worker_lock = threading.Lock()
-
-
-def stop_worker():
-    """Arrête le processus de transcription (worker_lock doit être tenu)."""
-    global worker
-    if worker is None:
-        return
-    worker.kill()
-    worker.wait()
-    for pipe in (worker.stdin, worker.stdout):
-        try:
-            pipe.close()
-        except OSError:
-            pass
-    worker = None
-
-
-def transcribe(audio_path):
-    """Envoie un fichier au processus de transcription et relaie ses messages."""
-    global worker
-    if worker is not None and worker.poll() is not None:
-        stop_worker()
-    if worker is None:
-        worker = subprocess.Popen(
-            [sys.executable, WORKER_SCRIPT],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-        )
-
-    worker.stdin.write(json.dumps({"path": audio_path}) + "\n")
-    worker.stdin.flush()
-
-    for line in worker.stdout:
-        message = json.loads(line)
-        if message["type"] == "done":
-            return
-        if message["type"] == "error":
-            raise RuntimeError(message["message"])
-        yield message
-
-    raise RuntimeError("le processus de transcription s'est arrêté (mémoire insuffisante ?)")
 
 
 def purge_old_jobs():
@@ -80,13 +28,7 @@ def purge_old_jobs():
 def background_watcher():
     while True:
         time.sleep(30)
-        if worker_lock.acquire(blocking=False):
-            try:
-                if worker is not None and (time.time() - last_used) > IDLE_TIMEOUT:
-                    stop_worker()
-                    print("Modèle Whisper déchargé de la RAM (inactivité).", flush=True)
-            finally:
-                worker_lock.release()
+        transcription.unload_if_idle()
         try:
             purge_old_jobs()
         except OSError as error:
@@ -160,13 +102,11 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
 
     from docx import Document  # importé à la demande pour alléger le démarrage
 
-    global last_used
     progress(0.02, desc="En attente...")
 
-    with worker_lock:
-        completed = False
-        try:
-            if worker is None or worker.poll() is not None:
+    try:
+        with transcription.session():
+            if not transcription.worker_running():
                 progress(0.02, desc="Chargement du modèle...")
             job_dir = tempfile.mkdtemp(prefix=JOB_PREFIX)
             full_text = []
@@ -189,7 +129,7 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
                     full_text.append(f"=== {base_name} ===")
 
                 total_duration = 1.0
-                for message in transcribe(audio_path):
+                for message in transcription.transcribe(audio_path):
                     if message["type"] == "loaded":
                         progress(
                             max(0.02, (idx - 1) / total_files),
@@ -236,7 +176,7 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
                 btn_label = f"📥 Télécharger tous les fichiers Word (« {output_name} »)"
 
             progress(1.0, desc="Terminé !")
-            result = (
+            return (
                 gr.DownloadButton(
                     label=btn_label,
                     value=output_path,
@@ -245,17 +185,9 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
                 gr.Button(visible=True),
                 "\n\n".join(full_text),
             )
-
-            completed = True
-            return result
-        except Exception as error:
-            print(f"Échec de la transcription : {error!r}", flush=True)
-            raise gr.Error(f"La transcription a échoué : {error}") from error
-        finally:
-            # Interrompu en cours de route : on repart d'un processus neuf
-            if not completed:
-                stop_worker()
-            last_used = time.time()
+    except Exception as error:
+        print(f"Échec de la transcription : {error!r}", flush=True)
+        raise gr.Error(f"La transcription a échoué : {error}") from error
 
 
 # Interface ultra-minimaliste, sans aucun réglage technique
@@ -337,10 +269,13 @@ auth_user = os.getenv("AUTH_USER")
 auth_pass = os.getenv("AUTH_PASS")
 auth = (auth_user, auth_pass) if (auth_user and auth_pass) else None
 
+api.start()
+
 demo.launch(
     server_name="0.0.0.0",
     server_port=7860,
     theme=gr.themes.Soft(),
     auth=auth,
     auth_message="Connectez-vous pour accéder à la transcription audio.",
+    app_kwargs={"routes": api.router.routes},
 )

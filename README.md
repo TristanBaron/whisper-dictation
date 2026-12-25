@@ -13,7 +13,9 @@ Pensée pour être auto-hébergée et utilisable sans aucune configuration techn
 
 ## Mémoire et fichiers temporaires
 
-Le modèle tourne dans un processus séparé, arrêté après `MODEL_IDLE_TIMEOUT` secondes d'inactivité : toute sa mémoire est alors rendue au système. Les fichiers audio et les documents générés sont supprimés après 24 h environ.
+Le modèle tourne dans un processus séparé, arrêté après `MODEL_IDLE_TIMEOUT` secondes d'inactivité : toute sa mémoire est alors rendue au système. Les fichiers audio et les documents générés par le site sont supprimés après 24 h environ.
+
+Pour l'API, le dossier `/data` garde l'audio jusqu'à sa transcription, le texte pendant 90 jours, et sans limite l'empreinte de chaque enregistrement avec le nom du premier PC qui l'a envoyé.
 
 ## Déploiement (Docker Compose / TrueNAS SCALE)
 
@@ -28,6 +30,8 @@ services:
     volumes:
       # Persiste le modèle Hugging Face (~1.6 Go) pour éviter de le retélécharger
       - /mnt/tank/configs/whisper-dictation/cache:/root/.cache/huggingface
+      # Liste des enregistrements reçus par l'API (à sauvegarder)
+      - /mnt/tank/configs/whisper-dictation/data:/data
     environment:
       - OMP_NUM_THREADS=6
       - MODEL_IDLE_TIMEOUT=600 # 10 minutes
@@ -45,8 +49,36 @@ services:
 | `MODEL_IDLE_TIMEOUT` | Temps d'inactivité (en secondes) avant le déchargement du modèle | `600` |
 | `AUTH_USER` | Nom d'utilisateur pour la connexion | aucun |
 | `AUTH_PASS` | Mot de passe pour la connexion | aucun |
+| `DATA_DIR` | Dossier des données de l'API | `/data` dans l'image, `./data` sinon |
 
-(Si AUTH_USER & AUTH_PASS ne sont pas définis, désactive la page de connexion)
+(Si AUTH_USER & AUTH_PASS ne sont pas définis, désactive la page de connexion **et l'API**)
+
+## API
+
+Destinée au programme Windows. Toutes les routes demandent `AUTH_USER` et `AUTH_PASS` en HTTP Basic (UTF-8). Les erreurs sont de la forme `{"detail": "message"}`.
+
+| Route | Rôle |
+| :--- | :--- |
+| `GET /api/ping` | Teste la connexion |
+| `PUT /api/branchements/{id}` | Annonce les enregistrements d'un branchement |
+| `GET /api/branchements/{id}` | État de chaque enregistrement et du document groupé |
+| `PUT /api/enregistrements/{empreinte}?branchement={id}` | Envoie un audio (corps de la requête : le fichier brut) |
+| `GET /api/enregistrements/{empreinte}/document` | Télécharge le document d'un enregistrement |
+| `GET /api/branchements/{id}/document` | Télécharge le document groupé |
+
+1. Le PC choisit un identifiant unique (un GUID) et annonce sa liste, avec les dates en heure locale :
+
+   ```json
+   {"pc": "PC du bureau", "enregistrements": [{"empreinte": "<SHA-256>", "date": "2026-12-25T15:30:00"}]}
+   ```
+
+2. Il envoie les audios marqués `a_envoyer` dans la réponse.
+3. Il consulte l'état de temps en temps et télécharge chaque document `termine`, puis le document groupé quand `document_groupe` vaut `pret`.
+
+- `etat` : `attendu`, `en_attente`, `en_cours`, `termine`, `erreur` (raison dans `erreur`) ou `expire` (texte supprimé, audio à renvoyer).
+- `document_groupe` : `en_attente`, `pret` ou `inutile` (moins de deux nouveaux enregistrements, ou aucun transcrit).
+- `deja_sur_autre_pc` : `true` si un autre PC a envoyé cet audio en premier. Il n'est alors pas dans le document groupé.
+- Chaque requête peut être répétée sans créer de doublon. Renvoyer un audio en `erreur` relance sa transcription.
 
 
 ## Configuration Reverse Proxy (Nginx)
@@ -67,9 +99,14 @@ proxy_read_timeout 3600s;
 ```text
 dictee-whisper/
 ├── app.py                              # Interface Gradio + export .docx
+├── api.py                              # API du programme Windows + file d'attente
+├── registre.py                         # Liste persistante des enregistrements (SQLite)
+├── documents.py                        # Documents Word de l'API
+├── transcription.py                    # Pilotage du worker, commun au site et à l'API
 ├── worker.py                           # Transcription Whisper (processus séparé)
 ├── Dockerfile                          # Image Python 3.11-slim
 ├── requirements.txt                    # Dépendances Python
+├── tests/                              # Tests avec un faux modèle
 └── .github/
     └── workflows/
         └── docker.yml          # Build & push automatique vers GHCR
@@ -83,3 +120,11 @@ python app.py
 ```
 
 L'interface est ensuite accessible sur `http://localhost:7860`.
+
+Tests, sans télécharger le modèle :
+
+```bash
+pip install httpx
+python tests/test_registre.py
+python tests/test_api.py
+```
