@@ -25,6 +25,8 @@ namespace Dictees
         public int Failed { get; set; }
         public bool Finished { get; set; }
         public string Problem { get; set; }
+        /// <summary>Vrai si le problème vient de ce PC (dossier inaccessible, disque plein), et non du site.</summary>
+        public bool LocalProblem { get; set; }
     }
 
     /// <summary>Copie depuis le dictaphone, puis envoi et réception des documents en arrière-plan.</summary>
@@ -34,13 +36,14 @@ namespace Dictees
         public const string AudioFolder = "Audio";
 
         private readonly StateStore store;
-        private readonly string documentsDir;
+        private volatile string documentsDir;
         private readonly AutoResetEvent wake = new AutoResetEvent(false);
         private readonly HashSet<string> declared = new HashSet<string>();
         private readonly List<Plug> shown; // branchements comptés dans l'avancement
         private volatile Settings settings;
         private volatile bool stopping;
         private string problem;
+        private bool localProblem;
         private Thread thread;
 
         internal TimeSpan PollDelay = TimeSpan.FromSeconds(5);
@@ -75,6 +78,7 @@ namespace Dictees
         public void UseSettings(Settings value)
         {
             settings = value;
+            documentsDir = value.GetDocumentsDir();
             lock (store) declared.Clear();
             wake.Set();
         }
@@ -237,6 +241,7 @@ namespace Dictees
                 lock (store) pending = store.Data.Plugs.Where(p => p.Ready && !p.IsFinished()).ToList();
                 var progressed = false;
                 string trouble = null;
+                var local = false;
 
                 foreach (var plug in pending)
                 {
@@ -245,11 +250,13 @@ namespace Dictees
                     catch (ServerException error)
                     {
                         trouble = error.Message;
+                        local = false;
                     }
                     catch (Exception error)
                     {
                         // Disque plein, dossier inaccessible... : on réessaiera, rien n'est perdu
                         trouble = "Impossible d'enregistrer les documents : " + error.Message;
+                        local = true;
                     }
                 }
 
@@ -257,6 +264,7 @@ namespace Dictees
                 if (trouble != problem)
                 {
                     problem = trouble;
+                    localProblem = local;
                     Notify();
                 }
                 if (progressed || trouble == null) failures = 0;
@@ -423,6 +431,7 @@ namespace Dictees
                     Failed = items.Count(i => i.Failed || i.Lost),
                     Finished = shown.All(p => p.IsFinished()),
                     Problem = problem,
+                    LocalProblem = localProblem,
                 };
             }
         }
@@ -480,21 +489,27 @@ namespace Dictees
         /// </summary>
         private void KeepAudio(Item item, string name, Action<string, string> transfer)
         {
+            item.AudioKept = KeepAudio(store.AudioPath(item), documentsDir, name, transfer);
+        }
+
+        internal static bool KeepAudio(string source, string documentsDir, string name, Action<string, string> transfer)
+        {
             try
             {
                 var folder = Path.Combine(documentsDir, AudioFolder);
                 Directory.CreateDirectory(folder);
-                var extension = Path.GetExtension(item.Audio);
+                var extension = Path.GetExtension(source);
                 var path = Path.Combine(folder, name + extension);
                 for (var number = 2; File.Exists(path); number++)
                     path = Path.Combine(folder, name + " (" + number + ")" + extension);
-                transfer(store.AudioPath(item), path); // échoue si le fichier existe : jamais d'écrasement
-                item.AudioKept = true;
+                transfer(source, path); // échoue si le fichier existe : jamais d'écrasement
+                return true;
             }
             catch (Exception error)
             {
                 if (!(error is IOException || error is UnauthorizedAccessException)) throw;
-                Log.Write("Audio non rangé dans le dossier Audio (" + item.Audio + ") : " + error.Message);
+                Log.Write("Audio non rangé dans le dossier Audio (" + Path.GetFileName(source) + ") : " + error.Message);
+                return false;
             }
         }
 

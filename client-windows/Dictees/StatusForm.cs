@@ -41,7 +41,7 @@ namespace Dictees
             detail.TextAlign = ContentAlignment.MiddleCenter;
             detail.Padding = new Padding(20, 5, 20, 5);
 
-            var open = NewButton("Ouvrir le dossier Dictées", 330);
+            var open = NewButton("Ouvrir le dossier des dictées", 360);
             open.Click += (sender, e) => { if (OpenFolder != null) OpenFolder(); };
             var close = NewButton("Fermer", 160);
             close.Click += (sender, e) => Hide();

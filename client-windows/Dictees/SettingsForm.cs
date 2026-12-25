@@ -32,6 +32,8 @@ namespace Dictees
             Text = "Traiter aussi les enregistrements déjà présents",
             AutoSize = true,
         };
+        private readonly TextBox documents = new TextBox();
+        private readonly TextBox program = new TextBox();
         private readonly Button test = NewButton("Tester la connexion");
         private readonly Label result = new Label { AutoSize = true, MaximumSize = new Size(460, 0) };
 
@@ -44,14 +46,14 @@ namespace Dictees
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "Dictées : réglages";
+            Text = current == null ? "Installation de Dictées" : "Dictées : réglages";
             Icon = AppIcon.Create();
             Font = new Font("Segoe UI", 10);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(680, 440);
+            ClientSize = new Size(740, 530);
 
             var table = new TableLayoutPanel
             {
@@ -72,16 +74,18 @@ namespace Dictees
                 AutoSize = true,
                 ForeColor = Color.DimGray,
             });
-            AddRow(table, "Dictaphone", recorder);
-            var refresh = NewButton("Actualiser la liste");
+            var refresh = NewButton("Actualiser");
             refresh.Click += (sender, e) => FillRecorders();
-            AddRow(table, "", refresh);
+            AddRow(table, "Dictaphone", WithButton(recorder, refresh));
             if (!store.Data.Initialized) AddRow(table, "", processExisting);
+            AddRow(table, "Dossier des dictées", WithButton(documents, BrowseButton(documents, "Où ranger les documents ?")));
+            if (current == null)
+                AddRow(table, "Installer dans", WithButton(program, BrowseButton(program, "Où installer le programme ?")));
             test.Click += (sender, e) => TestConnection();
             AddRow(table, "", test);
             AddRow(table, "", result);
 
-            var save = NewButton("Enregistrer");
+            var save = NewButton(current == null ? "Installer" : "Enregistrer");
             save.Click += (sender, e) => SaveSettings();
             var cancel = NewButton("Annuler");
             cancel.DialogResult = DialogResult.Cancel;
@@ -108,6 +112,9 @@ namespace Dictees
                 password.Text = current.GetPassword();
             }
             computer.Text = current != null ? current.ComputerName : Environment.MachineName;
+            var folders = current ?? new Settings();
+            documents.Text = folders.GetDocumentsDir();
+            program.Text = folders.GetProgramDir();
             FillRecorders();
         }
 
@@ -121,8 +128,43 @@ namespace Dictees
             var row = table.RowCount++;
             table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             table.Controls.Add(new Label { Text = caption, AutoSize = true, Margin = new Padding(3, 7, 3, 3) }, 0, row);
-            if (control is TextBox || control is ComboBox) control.Dock = DockStyle.Fill;
+            if (control is TextBox || control is TableLayoutPanel) control.Dock = DockStyle.Fill;
             table.Controls.Add(control, 1, row);
+        }
+
+        private static Control WithButton(Control field, Button button)
+        {
+            var row = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, AutoSize = true, Margin = new Padding(0) };
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            field.Dock = DockStyle.Fill;
+            field.Margin = new Padding(3, 7, 3, 3);
+            row.Controls.Add(field, 0, 0);
+            row.Controls.Add(button, 1, 0);
+            return row;
+        }
+
+        private Button BrowseButton(TextBox field, string question)
+        {
+            var button = NewButton("Parcourir...");
+            button.Click += (sender, e) =>
+            {
+                using (var dialog = new FolderBrowserDialog { Description = question, SelectedPath = field.Text })
+                    if (dialog.ShowDialog(this) == DialogResult.OK) field.Text = dialog.SelectedPath;
+            };
+            return button;
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            // Petit écran ou gros caractères : le contenu défile, les boutons restent visibles
+            var available = Screen.FromControl(this).WorkingArea;
+            if (Height > available.Height)
+            {
+                Height = available.Height;
+                Top = available.Top;
+            }
         }
 
         private void FillRecorders()
@@ -178,6 +220,18 @@ namespace Dictees
             if (computer.Text.Trim() == "") problems.Add("Le nom du PC est vide.");
             var choice = recorder.SelectedItem as Choice;
             if (choice == null) problems.Add("Branchez le dictaphone, puis choisissez-le dans la liste.");
+            string documentsDir = null, programDir = null;
+            try
+            {
+                programDir = current == null ? Folders.ForProgram(program.Text) : current.GetProgramDir();
+                documentsDir = Folders.ForDocuments(documents.Text, programDir);
+                if (problems.Count == 0)
+                {
+                    if (current == null) Folders.EnsureWritable(programDir);
+                    Folders.EnsureWritable(documentsDir);
+                }
+            }
+            catch (ArgumentException error) { problems.Add(error.Message); }
             if (problems.Count > 0)
             {
                 ShowResult(string.Join("\n", problems), Color.Firebrick);
@@ -191,6 +245,9 @@ namespace Dictees
                 ComputerName = computer.Text.Trim(),
                 VolumeSerial = choice.Volume.Serial,
                 VolumeLabel = choice.Volume.Label,
+                // Vide pour l'emplacement par défaut : il suivra le Bureau s'il est déplacé
+                ProgramDir = programDir == AppPaths.Data ? null : programDir,
+                DocumentsDir = documentsDir == AppPaths.DefaultDocuments ? null : documentsDir,
             };
             settings.SetPassword(password.Text);
             try

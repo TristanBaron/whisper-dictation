@@ -478,6 +478,100 @@ namespace Dictees.Tests
             fails(() => new ServerApi("", "a", "b"), "valide");
         }
 
+        private static void TestInstallThenUninstall()
+        {
+            // Dossiers d'essai : la vraie installation du PC n'est pas concernée
+            Check(AppPaths.IsTest && Installer.InstanceName.EndsWith("-essai"), "essai non isolé");
+            InstallThenUninstall(new Settings());
+            InstallThenUninstall(new Settings
+            {
+                ProgramDir = Path.Combine(work, "programmes à moi & co", "Dictees"),
+                DocumentsDir = Path.Combine(work, "mes textes"),
+            });
+            Check(Directory.Exists(Path.Combine(work, "programmes à moi & co")), "seul le dossier du programme doit partir");
+        }
+
+        private static void InstallThenUninstall(Settings settings)
+        {
+            Installer.Install(settings);
+            Installer.Install(settings); // mise à jour
+            Check(File.Exists(settings.GetProgramExe()), "programme absent");
+            Same(new[] { "Dictées.lnk", "Dictées.lnk" }, Directory.GetFiles(AppPaths.Startup)
+                .Concat(Directory.GetFiles(AppPaths.StartMenu)).Select(Path.GetFileName));
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Installer.RegistryKey))
+                Check(((string)key.GetValue("UninstallString")).Contains(settings.GetProgramExe()), "désinstallation non déclarée");
+
+            // Une dictée en attente et un document déjà reçu
+            var store = new StateStore(AppPaths.Data);
+            var item = new Item { Digest = "abc", Date = "2026-12-25T15:30:00", Audio = "abc.mp3" };
+            File.WriteAllText(store.AudioPath(item), "en attente");
+            store.Data.Plugs.Add(new Plug { Id = "x", Date = item.Date, Items = new List<Item> { item } });
+            store.Save();
+            store.Save(); // crée aussi la copie de secours
+            settings.Save();
+            var document = Path.Combine(settings.GetDocumentsDir(), "corrigé.docx");
+            File.WriteAllText(document, "corrigé");
+            Check(Installer.PendingCount() == 1, "une dictée en attente attendue");
+
+            Installer.Uninstall(settings);
+            Installer.DeleteProgramAfterExit(settings);
+            Until(() => !Directory.Exists(AppPaths.Data) && !Directory.Exists(settings.GetProgramDir()));
+            Check(Directory.GetFiles(AppPaths.Startup).Length + Directory.GetFiles(AppPaths.StartMenu).Length == 0,
+                "raccourcis restants");
+            Check(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Installer.RegistryKey) == null, "clé restante");
+            Check(File.ReadAllText(document) == "corrigé", "les documents doivent être conservés");
+            Check(File.ReadAllText(Path.Combine(settings.GetDocumentsDir(), "Audio", "Dictée 2026-12-25 à 15h30.mp3")) == "en attente",
+                "l'audio en attente doit être mis à l'abri");
+        }
+
+        private static void TestFolderChoice()
+        {
+            Action<Action, string> fails = (action, expected) =>
+            {
+                try { action(); }
+                catch (ArgumentException error)
+                {
+                    Check(error.Message.Contains(expected), "message inattendu : " + error.Message);
+                    return;
+                }
+                throw new Exception("refus attendu : " + expected);
+            };
+            var program = Path.Combine(work, "Dictees");
+            Check(Folders.ForProgram(work + @"\") == program, "le programme doit avoir son propre dossier");
+            Check(Folders.ForProgram(program) == program, "pas de dossier en double");
+            Check(Folders.ForDocuments(work, program) == work, "dossier des dictées accepté");
+            fails(() => Folders.ForDocuments(Path.Combine(program, "textes"), program), "en dehors");
+            fails(() => Folders.ForDocuments(AppPaths.Data, program), "en dehors");
+            fails(() => Folders.ForDocuments("", program), "pas valide");
+            fails(() => Folders.ForDocuments("Dictées", program), "pas valide");
+            fails(() => Folders.ForProgram("C:"), "pas valide");
+            fails(() => Folders.ForProgram(@"C:\100%"), "%");
+            fails(() => Folders.EnsureWritable(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Dictees-essai")), "refuse");
+            foreach (var volume in Volume.All())
+                fails(() => Folders.ForDocuments(volume.Root + "textes", program), "dictaphone");
+
+            Check(new Settings { DocumentsDir = @"C:\Textes" }.DescribeDocuments() == "« Textes »", "nom du dossier");
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            Check(new Settings { DocumentsDir = Path.Combine(desktop, "Dictées") }.DescribeDocuments()
+                == "« Dictées » du Bureau", "nom du dossier sur le Bureau");
+        }
+
+        private static void TestDocumentsFolderUnavailable()
+        {
+            var device = new Device();
+            device.Add(@"A\1.mp3", "dossier absent", Christmas);
+            var pc = new Computer();
+            Directory.CreateDirectory(Path.GetDirectoryName(pc.Documents));
+            File.WriteAllText(pc.Documents, "un fichier à la place du dossier");
+            pc.Import(device);
+            Until(() => pc.Engine.GetProgress().Problem != null);
+            Check(pc.Engine.GetProgress().LocalProblem, "le site n'est pas en cause");
+            File.Delete(pc.Documents);
+            pc.WaitFinished();
+            Check(pc.Files().Length == 1, "le document doit arriver ensuite");
+        }
+
         private static void TestRecognizesRecorder()
         {
             var settings = new Settings { VolumeSerial = "0000ABCD", VolumeLabel = "KODAKVRC350" };

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -13,6 +14,29 @@ namespace Dictees
         public string ComputerName { get; set; }
         public string VolumeSerial { get; set; }
         public string VolumeLabel { get; set; }
+        /// <summary>Dossier de Dictees.exe. Vide : à côté des données, l'emplacement par défaut.</summary>
+        public string ProgramDir { get; set; }
+        /// <summary>Dossier où arrivent les documents. Vide : « Dictées » sur le Bureau.</summary>
+        public string DocumentsDir { get; set; }
+
+        public string GetProgramDir() { return string.IsNullOrEmpty(ProgramDir) ? AppPaths.Data : ProgramDir; }
+
+        public string GetProgramExe() { return Path.Combine(GetProgramDir(), "Dictees.exe"); }
+
+        public string GetDocumentsDir()
+        {
+            return string.IsNullOrEmpty(DocumentsDir) ? AppPaths.DefaultDocuments : DocumentsDir;
+        }
+
+        /// <summary>« Dictées » du Bureau, ou seulement le nom du dossier s'il est ailleurs.</summary>
+        public string DescribeDocuments()
+        {
+            var folder = new DirectoryInfo(GetDocumentsDir());
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            var onDesktop = folder.Parent != null
+                && string.Equals(folder.Parent.FullName, desktop, StringComparison.OrdinalIgnoreCase);
+            return "« " + folder.Name + " »" + (onDesktop ? " du Bureau" : "");
+        }
 
         public static Settings Load() { return JsonFile.Load<Settings>(AppPaths.Settings); }
 

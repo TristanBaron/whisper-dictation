@@ -15,13 +15,22 @@ namespace Dictees
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dictees")
             : Path.Combine(TestRoot, "donnees");
 
-        public static readonly string Documents = string.IsNullOrEmpty(TestRoot)
+        /// <summary>Proposé à l'installation, modifiable ensuite dans les réglages.</summary>
+        public static readonly string DefaultDocuments = string.IsNullOrEmpty(TestRoot)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Dictées")
             : Path.Combine(TestRoot, "Dictées");
 
+        /// <summary>Dossier des programmes lancés avec Windows.</summary>
+        public static readonly string Startup = string.IsNullOrEmpty(TestRoot)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.Startup) : Path.Combine(TestRoot, "demarrage");
+
+        public static readonly string StartMenu = string.IsNullOrEmpty(TestRoot)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.Programs) : Path.Combine(TestRoot, "menu");
+
         public static bool IsTest { get { return !string.IsNullOrEmpty(TestRoot); } }
+        public static string State { get { return Path.Combine(Data, "etat.json"); } }
+        public static string Audio { get { return Path.Combine(Data, "audio"); } }
         public static string Settings { get { return Path.Combine(Data, "reglages.json"); } }
-        public static string InstalledExe { get { return Path.Combine(Data, "Dictees.exe"); } }
         public static string Journal { get { return Path.Combine(Data, "journal.txt"); } }
     }
 

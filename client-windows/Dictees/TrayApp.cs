@@ -36,7 +36,7 @@ namespace Dictees
         {
             this.settings = settings;
             this.store = store;
-            engine = new Engine(settings, store, AppPaths.Documents);
+            engine = new Engine(settings, store, settings.GetDocumentsDir());
             finishedAnnounced = engine.GetProgress().Finished;
             engine.Changed += progress => OnWindowThread(() => ShowProgress(progress));
 
@@ -76,7 +76,7 @@ namespace Dictees
         private ContextMenuStrip BuildMenu()
         {
             var menu = new ContextMenuStrip();
-            menu.Items.Add("Ouvrir le dossier Dictées", null, (sender, e) => OpenDocuments());
+            menu.Items.Add("Ouvrir le dossier des dictées", null, (sender, e) => OpenDocuments());
             menu.Items.Add("Voir l'avancement", null, (sender, e) => ShowCurrent());
             var retry = menu.Items.Add("Réessayer les enregistrements en échec", null, (sender, e) => RetryFailed());
             menu.Items.Add(new ToolStripSeparator());
@@ -188,17 +188,19 @@ namespace Dictees
             {
                 title = "C'est terminé,\nvous pouvez débrancher";
                 detail = Count(progress.Delivered, "document est prêt", "documents sont prêts")
-                    + " dans le dossier « Dictées » du Bureau.";
+                    + " dans le dossier " + settings.DescribeDocuments() + ".";
             }
             else
             {
                 title = "Vous pouvez débrancher\nle dictaphone";
                 // À ne pas affirmer si une partie de la copie a échoué
                 detail = importNote == "" ? "Vos dictées sont bien copiées sur l'ordinateur.\n" : "";
-                detail += progress.Problem != null
+                detail += progress.Problem != null && progress.LocalProblem
+                    ? "Le dossier des dictées n'est pas accessible pour l'instant, mais les documents arriveront dès qu'il le sera."
+                    : progress.Problem != null
                     ? "Le site ne répond pas pour l'instant, mais les documents arriveront tout seuls plus tard."
                     : remaining == 0 ? "Les documents sont prêts, encore un instant..."
-                    : "Les documents arriveront tout seuls dans le dossier « Dictées » du Bureau ("
+                    : "Les documents arriveront tout seuls dans le dossier " + settings.DescribeDocuments() + " ("
                         + progress.Delivered + " sur " + progress.Total + ").";
             }
             if (progress.Failed > 0)
@@ -228,8 +230,9 @@ namespace Dictees
         {
             try
             {
-                Directory.CreateDirectory(AppPaths.Documents);
-                Process.Start("explorer.exe", "\"" + AppPaths.Documents + "\"");
+                var folder = settings.GetDocumentsDir();
+                Directory.CreateDirectory(folder);
+                Process.Start("explorer.exe", "\"" + folder + "\"");
             }
             catch (Exception error) { Log.Write("Ouverture du dossier impossible : " + error.Message); }
         }

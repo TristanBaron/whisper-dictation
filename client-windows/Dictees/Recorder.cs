@@ -25,10 +25,12 @@ namespace Dictees
                 && string.Equals(Label, settings.VolumeLabel, StringComparison.OrdinalIgnoreCase);
         }
 
+        public static bool IsRemovable(string root) { return GetDriveType(root) == DriveRemovable; }
+
         /// <summary>Renvoie null si le lecteur n'est pas un support amovible prêt à être lu.</summary>
         public static Volume Read(string root)
         {
-            if (GetDriveType(root) != DriveRemovable) return null;
+            if (!IsRemovable(root)) return null;
             var label = new StringBuilder(261);
             uint serial, length, flags;
             if (!GetVolumeInformation(root, label, label.Capacity, out serial, out length, out flags, null, 0))
