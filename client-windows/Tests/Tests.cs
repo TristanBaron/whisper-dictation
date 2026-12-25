@@ -7,6 +7,8 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -546,8 +548,20 @@ namespace Dictees.Tests
             fails(() => Folders.ForDocuments("Dictées", program), "pas valide");
             fails(() => Folders.ForProgram("C:"), "pas valide");
             fails(() => Folders.ForProgram(@"C:\100%"), "%");
-            fails(() => Folders.EnsureWritable(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Dictees-essai")), "refuse");
+
+            // Interdiction explicite : elle vaut aussi pour un administrateur, comme sur GitHub Actions
+            var forbidden = Directory.CreateDirectory(Path.Combine(work, "interdit"));
+            var rule = new FileSystemAccessRule(
+                WindowsIdentity.GetCurrent().User, FileSystemRights.CreateFiles, AccessControlType.Deny);
+            var access = forbidden.GetAccessControl();
+            access.AddAccessRule(rule);
+            forbidden.SetAccessControl(access);
+            fails(() => Folders.EnsureWritable(forbidden.FullName), "refuse");
+            access.RemoveAccessRule(rule);
+            forbidden.SetAccessControl(access);
+            Folders.EnsureWritable(forbidden.FullName);
+            Check(forbidden.GetFileSystemInfos().Length == 0, "le fichier de vérification doit disparaître");
+
             foreach (var volume in Volume.All())
                 fails(() => Folders.ForDocuments(volume.Root + "textes", program), "dictaphone");
 
