@@ -9,6 +9,7 @@ import zipfile
 import gradio as gr
 
 import api
+import documents
 import transcription
 
 # Durée de conservation des fichiers audio et des documents générés
@@ -100,8 +101,6 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
     audio_paths = sorted(audio_paths, key=natural_sort_key)
     total_files = len(audio_paths)
 
-    from docx import Document  # importé à la demande pour alléger le démarrage
-
     progress(0.02, desc="En attente...")
 
     try:
@@ -112,7 +111,7 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
             full_text = []
             created_docx_paths = []
             used_names = set()
-            merged_doc = Document() if (merge_into_one or total_files == 1) else None
+            merged_doc = documents.new_document() if (merge_into_one or total_files == 1) else None
             if merged_doc is not None:
                 merged_doc.add_heading("Transcription", level=1)
 
@@ -124,7 +123,7 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
                         current_doc.add_heading(base_name, level=2)
                         full_text.append(f"=== {base_name} ===")
                 else:
-                    current_doc = Document()
+                    current_doc = documents.new_document()
                     current_doc.add_heading(base_name, level=1)
                     full_text.append(f"=== {base_name} ===")
 

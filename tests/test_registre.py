@@ -3,10 +3,12 @@
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -105,6 +107,13 @@ class DocumentsTest(unittest.TestCase):
     def test_title(self):
         self.assertEqual(documents.title(DATE_2), "Dictée du 25 décembre 2026 à 15h30")
         self.assertEqual(documents.title("2026-08-01T09:05:00"), "Dictée du 1er août 2026 à 09h05")
+
+    def test_french(self):
+        """Sans cela, Word et LibreOffice soulignent tout le texte."""
+        for content in (documents.single_document(DATE_1, "[]"), documents.grouped_document([(DATE_1, "[]")])):
+            with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                xml = "".join(archive.read(n).decode() for n in archive.namelist() if n.endswith(".xml"))
+            self.assertEqual(set(re.findall(r'<w:lang [^>]*?w:val="([^"]+)"', xml)), {"fr-FR"})
 
     def test_grouped(self):
         content = documents.grouped_document(
