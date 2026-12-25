@@ -27,6 +27,7 @@ def main():
                     compute_type="int8",
                     cpu_threads=int(os.getenv("OMP_NUM_THREADS", "6")),
                 )
+            send(type="loaded")
             segments, info = model.transcribe(
                 json.loads(line)["path"],
                 language="fr",
