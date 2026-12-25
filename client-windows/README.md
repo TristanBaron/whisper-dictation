@@ -1,6 +1,6 @@
 # Programme Windows
 
-Quand le dictaphone est branché, copie les nouveaux enregistrements sur le PC, les envoie au serveur, puis dépose les documents Word dans le dossier « Dictées » du Bureau. Il ne modifie ni n'efface jamais rien sur le dictaphone.
+Quand le dictaphone est branché, copie les nouveaux enregistrements sur le PC, les envoie au serveur, puis dépose les documents Word dans le dossier « Dictées » du Bureau. Une copie de chaque audio est gardée dans « Dictées\Audio », sous le même nom que son document. Il ne modifie ni n'efface jamais rien sur le dictaphone.
 
 Conçu pour Windows 8, 10 et 11 (.NET Framework 4.5, déjà présent). Essayé sous Windows 11 seulement pour l'instant.
 
@@ -28,7 +28,7 @@ Tout est dans `%LOCALAPPDATA%\Dictees` :
 | :--- | :--- |
 | `reglages.json` | Réglages. Le mot de passe est chiffré par Windows (DPAPI) |
 | `etat.json` | Enregistrements déjà vus, envois en cours |
-| `audio\` | Copies en attente, supprimées une fois le document reçu |
+| `audio\` | Copies de travail, déplacées dans « Dictées\Audio » une fois le document reçu |
 | `journal.txt` | Journal |
 
 Si la connexion sécurisée échoue sur un ancien Windows, essayer d'ouvrir le site avec Internet Explorer, qui utilise le même HTTPS que ce programme.

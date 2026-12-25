@@ -187,7 +187,17 @@ namespace Dictees.Tests
             {
                 if (!Directory.Exists(Documents)) return new string[0];
                 return Directory.GetFiles(Documents, "*", SearchOption.AllDirectories)
-                    .Select(p => p.Substring(Documents.Length + 1)).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+                    .Select(p => p.Substring(Documents.Length + 1)).Where(p => !p.StartsWith(@"Audio\"))
+                    .OrderBy(p => p, StringComparer.Ordinal).ToArray();
+            }
+
+            /// <summary>Contenu du dossier « Audio » : « nom = texte ».</summary>
+            public string[] KeptAudio()
+            {
+                var folder = Path.Combine(Documents, "Audio");
+                if (!Directory.Exists(folder)) return new string[0];
+                return Directory.GetFiles(folder).OrderBy(p => p, StringComparer.Ordinal)
+                    .Select(p => Path.GetFileName(p) + " = " + File.ReadAllText(p)).ToArray();
             }
 
             public string Read(string file)
@@ -227,11 +237,30 @@ namespace Dictees.Tests
             Check(group.IndexOf("complet un") > 0 && group.IndexOf("complet un") < group.IndexOf("complet deux")
                 && group.IndexOf("complet deux") < group.IndexOf("complet trois"), "document groupé dans le désordre");
             Check(before == device.Fingerprint(), "le dictaphone a été modifié");
-            Check(pc.AudioCount() == 0, "les copies audio doivent être supprimées");
+            Check(pc.AudioCount() == 0, "les copies de travail doivent être supprimées");
+            var audio = new[]
+            {
+                "Dictée 2026-12-25 à 15h30.mp3 = complet un", "Dictée 2026-12-25 à 15h40.mp3 = complet deux",
+                "Dictée 2026-12-25 à 16h30.wav = complet trois",
+            };
+            Same(audio, pc.KeptAudio());
 
             pc.Reboot();
             Check(pc.Import(device).Copied == 0, "rien de nouveau attendu");
             Same(files, pc.Files());
+            Same(audio, pc.KeptAudio());
+        }
+
+        private static void TestAudioFolderProblemDoesNotBlockDocuments()
+        {
+            var device = new Device();
+            device.Add(@"A\1.mp3", "dossier audio", Christmas);
+            var pc = new Computer();
+            Directory.CreateDirectory(pc.Documents);
+            File.WriteAllText(Path.Combine(pc.Documents, "Audio"), "un fichier à la place du dossier");
+            pc.Import(device);
+            pc.WaitFinished();
+            Check(pc.Files().Contains("Dictée 2026-12-25 à 15h30.docx"), "le document doit arriver quand même");
         }
 
         private static void TestNeverOverwrites()
@@ -248,6 +277,8 @@ namespace Dictees.Tests
             Check(File.ReadAllText(corrected) == "corrigé à la main", "document corrigé écrasé !");
             Check(pc.Read("Dictée 2026-12-25 à 15h30 (2).docx").Contains("ecrase un"), "(2) attendu");
             Check(pc.Read("Dictée 2026-12-25 à 15h30 (3).docx").Contains("ecrase deux"), "(3) attendu");
+            Same(new[] { "Dictée 2026-12-25 à 15h30 (2).mp3 = ecrase un", "Dictée 2026-12-25 à 15h30 (3).mp3 = ecrase deux" },
+                pc.KeptAudio());
         }
 
         private static void TestTwoComputers()
@@ -344,6 +375,8 @@ namespace Dictees.Tests
             Check(files.Length == 2, "le bon document et le groupé attendus");
             Check(pc.Read(GroupName(files)).Contains("pas pu"), "l'échec doit être signalé dans le groupé");
             Check(pc.Engine.GetProgress().Failed == 1 && pc.AudioCount() == 1, "l'audio en échec doit être gardé");
+            var audio = new[] { "Dictée 2026-12-25 à 15h30.mp3 = illisible essai", "Dictée 2026-12-25 à 16h30.mp3 = echec bon un" };
+            Same(audio, pc.KeptAudio());
 
             pc.Reboot();
             Check(pc.Engine.FailedCount() == 1, "l'échec doit survivre au redémarrage");
@@ -351,6 +384,7 @@ namespace Dictees.Tests
             Check(!pc.Engine.GetProgress().Finished, "un nouvel essai est attendu");
             pc.WaitFinished();
             Check(pc.Engine.FailedCount() == 1 && pc.Files().Length == 2, "même échec, sans nouveau document");
+            Same(audio, pc.KeptAudio());
         }
 
         private static void TestFirstPlug()

@@ -31,6 +31,7 @@ namespace Dictees
     internal class Engine
     {
         public const string OtherComputerFolder = "Déjà sur l'autre PC";
+        public const string AudioFolder = "Audio";
 
         private readonly StateStore store;
         private readonly string documentsDir;
@@ -292,13 +293,17 @@ namespace Dictees
                 {
                     var folder = recording.deja_sur_autre_pc
                         ? Path.Combine(documentsDir, OtherComputerFolder) : documentsDir;
-                    SaveDocument(folder, "Dictée " + FileDate(item.Date), api.GetDocument(item));
+                    var document = SaveDocument(folder, "Dictée " + FileDate(item.Date), api.GetDocument(item));
                     Update(() => item.Delivered = true);
-                    StateStore.TryDelete(store.AudioPath(item));
+                    // Même nom que le document, pour les retrouver ensemble
+                    if (item.AudioKept) StateStore.TryDelete(store.AudioPath(item));
+                    else KeepAudio(item, Path.GetFileNameWithoutExtension(document), File.Move);
                     progressed = true;
                 }
                 else if (recording.etat == "erreur" && !item.Retry)
                 {
+                    // Copié et non déplacé : il faut pouvoir le renvoyer au serveur
+                    if (!item.AudioKept) KeepAudio(item, "Dictée " + FileDate(item.Date), File.Copy);
                     Update(() => item.Failed = true);
                     Log.Write("Transcription impossible, audio gardé : " + item.Audio);
                     progressed = true;
@@ -466,6 +471,30 @@ namespace Dictees
                     throw;
                 }
                 return path;
+            }
+        }
+
+        /// <summary>
+        /// Range l'audio dans le dossier « Audio ». Un problème ici ne doit pas bloquer les documents :
+        /// l'original est toujours sur le dictaphone.
+        /// </summary>
+        private void KeepAudio(Item item, string name, Action<string, string> transfer)
+        {
+            try
+            {
+                var folder = Path.Combine(documentsDir, AudioFolder);
+                Directory.CreateDirectory(folder);
+                var extension = Path.GetExtension(item.Audio);
+                var path = Path.Combine(folder, name + extension);
+                for (var number = 2; File.Exists(path); number++)
+                    path = Path.Combine(folder, name + " (" + number + ")" + extension);
+                transfer(store.AudioPath(item), path); // échoue si le fichier existe : jamais d'écrasement
+                item.AudioKept = true;
+            }
+            catch (Exception error)
+            {
+                if (!(error is IOException || error is UnauthorizedAccessException)) throw;
+                Log.Write("Audio non rangé dans le dossier Audio (" + item.Audio + ") : " + error.Message);
             }
         }
 

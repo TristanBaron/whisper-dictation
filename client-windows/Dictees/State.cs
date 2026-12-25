@@ -15,6 +15,8 @@ namespace Dictees
         /// <summary>Le serveur n'a pas réussi à le transcrire. L'audio est gardé sur le PC.</summary>
         public bool Failed { get; set; }
         public bool Retry { get; set; }
+        /// <summary>L'audio est déjà dans le dossier « Audio » de l'utilisateur.</summary>
+        public bool AudioKept { get; set; }
         /// <summary>L'audio a disparu du PC avant d'avoir été envoyé.</summary>
         public bool Lost { get; set; }
 

@@ -28,6 +28,8 @@ namespace Dictees
         private Settings settings;
         private bool importing;
         private bool finishedAnnounced;
+        // Problème de la dernière copie, affiché tant que le dictaphone n'est pas rebranché
+        private string importTitle = "";
         private string importNote = "";
 
         public TrayApp(Settings settings, StateStore store)
@@ -129,14 +131,18 @@ namespace Dictees
         private void ShowCopy(int index, int count)
         {
             if (!importing) return;
-            window.Display(Mood.Wait, "Transcription en cours,\nne débranchez pas",
+            window.Display(Mood.Wait, "Ne débranchez pas",
                 count == 1 ? "Copie de l'enregistrement..." : "Copie de l'enregistrement " + index + " sur " + count + "...");
         }
 
         private void ShowResult(ImportResult result)
         {
+            importTitle = "Copie incomplète";
             if (result.Unplugged)
-                importNote = "Le dictaphone a été débranché trop tôt : rebranchez-le pour copier la suite.";
+            {
+                importTitle = "Rebranchez le dictaphone";
+                importNote = "Il a été débranché trop tôt : il reste des dictées à copier.";
+            }
             else if (result.DiskFull)
                 importNote = "Il n'y a plus assez de place sur ce PC : tous les enregistrements n'ont pas été copiés.";
             else if (result.Unreadable > 0)
@@ -148,7 +154,7 @@ namespace Dictees
                 window.Open();
                 ShowProgress(engine.GetProgress());
             }
-            else if (importNote != "") window.Display(Mood.Warning, "La copie n'a pas pu se faire", importNote);
+            else if (importNote != "") window.Display(Mood.Warning, importTitle, importNote);
             else window.DisplayBriefly(Mood.Done, "Rien de nouveau,\nvous pouvez débrancher", "");
         }
 
@@ -186,17 +192,23 @@ namespace Dictees
             }
             else
             {
-                title = "Vous pouvez débrancher";
-                detail = progress.Problem != null
-                    ? "Le site ne répond pas pour l'instant. Rien n'est perdu : les documents arriveront tout seuls plus tard."
+                title = "Vous pouvez débrancher\nle dictaphone";
+                // À ne pas affirmer si une partie de la copie a échoué
+                detail = importNote == "" ? "Vos dictées sont bien copiées sur l'ordinateur.\n" : "";
+                detail += progress.Problem != null
+                    ? "Le site ne répond pas pour l'instant, mais les documents arriveront tout seuls plus tard."
                     : remaining == 0 ? "Les documents sont prêts, encore un instant..."
-                    : "Transcription en cours : " + progress.Delivered + " sur " + progress.Total
-                        + ". Les documents arriveront tout seuls dans le dossier « Dictées » du Bureau.";
+                    : "Les documents arriveront tout seuls dans le dossier « Dictées » du Bureau ("
+                        + progress.Delivered + " sur " + progress.Total + ").";
             }
             if (progress.Failed > 0)
                 detail += "\n" + Count(progress.Failed, "enregistrement n'a pas pu être transcrit",
                     "enregistrements n'ont pas pu être transcrits") + ", mais rien n'est effacé du dictaphone.";
-            if (importNote != "") detail += "\n" + importNote;
+            if (importNote != "")
+            {
+                title = importTitle;
+                detail = importNote + "\n" + detail;
+            }
         }
 
         private static string Count(int number, string one, string many)

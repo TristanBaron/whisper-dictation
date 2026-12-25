@@ -23,7 +23,7 @@ namespace Dictees
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = "Dictées";
             Icon = AppIcon.Create();
-            ClientSize = new Size(720, 400);
+            ClientSize = new Size(720, 460);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
