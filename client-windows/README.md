@@ -1,0 +1,47 @@
+# Programme Windows
+
+Quand le dictaphone est branché, copie les nouveaux enregistrements sur le PC, les envoie au serveur, puis dépose les documents Word dans le dossier « Dictées » du Bureau. Il ne modifie ni n'efface jamais rien sur le dictaphone.
+
+Conçu pour Windows 8, 10 et 11 (.NET Framework 4.5, déjà présent). Essayé sous Windows 11 seulement pour l'instant.
+
+## Installation
+
+Il faut que le serveur ait l'API (`/api/ping`) et que son adresse soit en HTTPS.
+
+1. Copier `Dictees.exe` sur le PC et brancher le dictaphone.
+2. Lancer `Dictees.exe`. Le programme n'est pas signé : si Windows affiche un avertissement, choisir « Informations complémentaires », puis « Exécuter quand même ».
+3. Remplir l'adresse, les identifiants et le nom du PC (**différent sur chaque PC**), puis cliquer sur « Tester la connexion ».
+4. Cocher « Traiter aussi les enregistrements déjà présents » si besoin. Sinon, seuls les suivants seront transcrits.
+5. Enregistrer. Le programme s'installe dans le profil de l'utilisateur, sans droits administrateur, et démarre avec Windows.
+
+**Mise à jour** : lancer la nouvelle version de `Dictees.exe` et accepter le remplacement. Les réglages sont conservés.
+
+**Désinstallation** : clic droit sur l'icône « D » près de l'horloge, « Quitter », puis supprimer `%LOCALAPPDATA%\Dictees` et le raccourci « Dictées » du dossier `shell:startup`.
+
+## En cas de problème
+
+Le clic droit sur l'icône donne accès aux réglages, au journal et, s'il y en a, à la relance des enregistrements en échec. Le journal ne contient jamais le texte des dictées.
+
+Tout est dans `%LOCALAPPDATA%\Dictees` :
+
+| Fichier | Contenu |
+| :--- | :--- |
+| `reglages.json` | Réglages. Le mot de passe est chiffré par Windows (DPAPI) |
+| `etat.json` | Enregistrements déjà vus, envois en cours |
+| `audio\` | Copies en attente, supprimées une fois le document reçu |
+| `journal.txt` | Journal |
+
+Si la connexion sécurisée échoue sur un ancien Windows, essayer d'ouvrir le site avec Internet Explorer, qui utilise le même HTTPS que ce programme.
+
+## Développement
+
+Il faut le SDK .NET, et Python avec `fastapi`, `uvicorn` et `python-docx` pour le serveur d'essai.
+
+```powershell
+dotnet build client-windows/Tests -c Release
+client-windows/Tests/bin/Release/net45/Tests.exe (Get-Command python).Source $PWD
+```
+
+Le programme est créé dans `client-windows/Dictees/bin/Release/net45/Dictees.exe`. Il est aussi compilé par GitHub Actions, dans les « Artifacts » de chaque exécution.
+
+Pour l'essayer sans l'installer, définir `DICTEES_ESSAI` avec un dossier : réglages, état et documents y sont rangés.

@@ -3,6 +3,10 @@ name: Build and Push Docker Image
 on:
   push:
     branches: [ "main" ]
+    # Le programme Windows ne fait pas partie de l'image
+    paths-ignore:
+      - "client-windows/**"
+      - ".github/workflows/client-windows.yml"
   workflow_dispatch:
 
 permissions:
