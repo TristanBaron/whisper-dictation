@@ -52,3 +52,16 @@ client-windows/Tests/bin/Release/net45/Tests.exe (Get-Command python).Source $PW
 Le programme est créé dans `client-windows/Dictees/bin/Release/net45/Dictees.exe`. Il est aussi compilé par GitHub Actions, dans les « Artifacts » de chaque exécution.
 
 Pour essayer l'installation sans toucher à celle du PC, définir `DICTEES_ESSAI` avec un dossier : programme, réglages, raccourcis et documents y sont rangés par défaut.
+
+## Publier une version
+
+Le numéro de version vient du tag, il n'y a rien à modifier dans le code :
+
+```powershell
+git tag -a v1.2.0 -m "Version 1.2.0"
+git push origin v1.2.0
+```
+
+GitHub compile, lance les tests, puis publie `Dictees.exe` dans les [Releases](https://github.com/TristanBaron/whisper-dictation/releases). La dernière version est toujours à la même adresse : <https://github.com/TristanBaron/whisper-dictation/releases/latest/download/Dictees.exe>
+
+Un tag comme `v1.2.0-beta.1` publie une version d'essai, qui ne remplace pas la dernière.
