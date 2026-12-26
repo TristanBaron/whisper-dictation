@@ -2,6 +2,10 @@ name: Build and Test Windows Client
 
 on:
   push:
+    branches: ["**"]
+    # Un tag comme v1.2.0 publie aussi le programme dans les Releases
+    tags: ["v*"]
+    # Ce filtre ne concerne que les branches : un tag lance toujours le workflow
     paths:
       - "client-windows/**"
       - "tests/**"
@@ -37,7 +41,18 @@ jobs:
         run: pip install fastapi uvicorn httpx python-docx==1.2.0
 
       - name: Build
-        run: dotnet build client-windows/Tests -c Release
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          $options = @()
+          if ($env:TAG) {
+            if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?)$') {
+              Write-Output "::error::Tag invalide : $env:TAG (attendu : v1.2.0 ou v1.2.0-beta.1)"
+              exit 1
+            }
+            $options += "-p:Version=$($Matches[1])"
+          }
+          dotnet build client-windows/Tests -c Release @options
 
       - name: Test server
         run: |
@@ -55,3 +70,27 @@ jobs:
         with:
           name: Dictees
           path: client-windows/Dictees/bin/Release/net45/Dictees.exe
+
+  release:
+    # Seulement pour un tag, et seulement si tous les tests sont passés
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download program
+        uses: actions/download-artifact@v4
+        with:
+          name: Dictees
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          options=()
+          # v1.2.0-beta.1 : version d'essai, jamais proposée comme la dernière
+          if [[ "$TAG" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$TAG" Dictees.exe --verify-tag --title "Dictées $TAG" --generate-notes "${options[@]}"

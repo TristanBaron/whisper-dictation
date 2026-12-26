@@ -8,7 +8,8 @@
     <RootNamespace>Dictees</RootNamespace>
     <AssemblyName>Dictees</AssemblyName>
     <AssemblyTitle>Dictées</AssemblyTitle>
-    <Version>1.1.0</Version>
+    <!-- Remplacée par celle du tag quand GitHub publie le programme -->
+    <Version>0.0.0</Version>
     <ApplicationIcon>icone.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <DebugType>embedded</DebugType>
