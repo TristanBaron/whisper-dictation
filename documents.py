@@ -4,7 +4,7 @@ import io
 import json
 from datetime import datetime
 
-from mise_en_page import paragraphs
+from mise_en_page import CHAPTER, layout
 
 MONTHS = (
     "janvier", "février", "mars", "avril", "mai", "juin",
@@ -39,11 +39,18 @@ def _add_notice(doc, text):
     doc.add_paragraph().add_run(text).italic = True
 
 
-def _add_text(doc, segments):
-    texts = paragraphs(json.loads(segments))
-    for text in texts:
-        doc.add_paragraph(text)
-    if not texts:
+def add_layout(doc, blocks, chapter_level):
+    for kind, text in blocks:
+        if kind == CHAPTER:
+            doc.add_heading(text, level=chapter_level)
+        else:
+            doc.add_paragraph(text)
+
+
+def _add_text(doc, segments, chapter_level):
+    blocks = layout(json.loads(segments))
+    add_layout(doc, blocks, chapter_level)
+    if not blocks:
         _add_notice(doc, "(Aucune parole n'a été entendue dans cet enregistrement.)")
 
 
@@ -56,7 +63,7 @@ def _to_bytes(doc):
 def single_document(date, segments):
     doc = new_document()
     doc.add_heading(title(date), level=1)
-    _add_text(doc, segments)
+    _add_text(doc, segments, chapter_level=2)
     return _to_bytes(doc)
 
 
@@ -71,5 +78,5 @@ def grouped_document(recordings):
         if segments is None:
             _add_notice(doc, "(Cet enregistrement n'a pas pu être transcrit.)")
         else:
-            _add_text(doc, segments)
+            _add_text(doc, segments, chapter_level=3)
     return _to_bytes(doc)

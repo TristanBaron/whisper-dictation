@@ -1,6 +1,7 @@
-"""Paragraphes selon les pauses, sans modèle."""
+"""Paragraphes et commandes vocales, sans modèle."""
 
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -8,7 +9,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from mise_en_page import paragraphs
+from mise_en_page import CHAPTER, TEXT, layout
 
 
 def segment(start, text):
@@ -17,9 +18,77 @@ def segment(start, text):
     return {"text": text, "end": words[-1][1], "words": words}
 
 
+def spoken(text):
+    """« Un. [1] Deux. » : deux segments séparés par une seconde de silence."""
+    result, now = [], 0
+    for part in re.split(r"\[([\d.]+)\]", text):
+        if re.fullmatch(r"[\d.]+", part):
+            now += float(part)
+        elif part.strip():
+            result.append(segment(now, part.strip()))
+            now = result[-1]["end"]
+    return result
+
+
+class CommandsTest(unittest.TestCase):
+    def check(self, text, *expected):
+        """Un chapitre attendu s'écrit « # »."""
+        blocks = layout(spoken(text), 2, 0.7)
+        self.assertEqual(["#" if kind == CHAPTER else content for kind, content in blocks], list(expected))
+
+    def test_new_paragraph(self):
+        for command in ("Commande, à la ligne.", "commande, saut de ligne,", "COMMANDE A LA LIGNE", "Commande : à la ligne !"):
+            self.check(f"Il part. [1] {command} [1] Elle reste.", "Il part.", "Elle reste.")
+
+    def test_new_chapter(self):
+        self.check("Il part. [1] Commande, nouveau chapitre. [1] Elle reste.", "Il part.", "#", "Elle reste.")
+
+    def test_traps(self):
+        for text in (
+            "C'est un nouveau chapitre qui commence.",
+            "Il passa commande, nouveau chapitre de sa vie.",
+            "Il passa commande, à la ligne près.",
+            "Il va à la ligne.",
+            "Il passa commande.",
+        ):
+            self.check(text, text)
+
+    def test_both_pauses_are_required(self):
+        self.check("Il passa [0.5] commande, à la ligne. [1] Fin.", "Il passa commande, à la ligne. Fin.")
+        self.check("Il passa [1] commande, à la ligne [0.5] suivante.", "Il passa commande, à la ligne suivante.")
+        self.check("Nouveau chapitre. [1] Fin.", "Nouveau chapitre. Fin.")
+        self.check("Il part. [1] Commandes, à la ligne. [1] Fin.", "Il part. Commandes, à la ligne. Fin.")
+
+    def test_unknown_times_never_trigger(self):
+        lost = {"text": "Il part.", "end": 1, "words": []}
+        command = segment(5, "Commande, à la ligne.")
+        self.assertEqual(layout([lost, command], 2, 0.7), [(TEXT, "Il part. Commande, à la ligne.")])
+
+    def test_edges(self):
+        self.check("Commande, nouveau chapitre. [1] Il part. [1] Commande, à la ligne.", "#", "Il part.")
+        self.check("Commande, nouveau chapitre.", "#")
+
+    def test_commands_in_a_row(self):
+        self.check(
+            "Un. [1] Commande, à la ligne. [1] Commande, nouveau chapitre. [1] Deux.", "Un.", "#", "Deux."
+        )
+
+    def test_interrupted_sentence(self):
+        command = "[1] commande, saut de ligne, [1]"
+        self.check(f"Il ouvrit la porte, {command} le jardin.", "Il ouvrit la porte.", "Le jardin.")
+        self.check(f"Il ouvrit la porte {command} l'été.", "Il ouvrit la porte.", "L'été.")
+        self.check(f"Quoi ? {command} « élan ».", "Quoi ?", "« Élan ».")
+        self.check(f"Il dit : {command} viens.", "Il dit :", "Viens.")
+        self.check(f"Il dit : {command} — viens.", "Il dit :", "— Viens.")
+        self.check("Il dit : « Viens ! » [0.3] Puis - rien -", "Il dit : « Viens ! » Puis - rien -")
+
+    def test_command_split_across_segments(self):
+        self.check("Un. [1] Commande, [0.3] à la ligne. [1] Deux.", "Un.", "Deux.")
+
+
 class ParagraphsTest(unittest.TestCase):
     def check(self, segments, expected, pause=2):
-        self.assertEqual(paragraphs(segments, pause), expected)
+        self.assertEqual(layout(segments, pause), [(TEXT, text) for text in expected])
 
     def test_short_pause(self):
         self.check([segment(0, "Il part."), segment(2.9, "Elle reste.")], ["Il part. Elle reste."])

@@ -161,6 +161,14 @@ class ApiTest(unittest.TestCase):
         text = self.document(f"/api/enregistrements/{digest_of(audio)}/document")[1:]
         self.assertEqual(text, ["Un. Deux.", "Trois et quatre.", f"Fin {self.name}"])
 
+    def test_voice_commands(self):
+        audio = self.audio("Un, [1] commande, saut de ligne, [1] deux. [1] Commande, nouveau chapitre. [1] Fin")
+        self.declare("commande-0001", "PC 1", [audio])
+        self.upload("commande-0001", audio)
+        self.wait("commande-0001")
+        text = self.document(f"/api/enregistrements/{digest_of(audio)}/document")[1:]
+        self.assertEqual(text, ["Un.", "Deux.", "Chapitre", f"Fin {self.name}"])
+
     def test_repeated_requests(self):
         audio = self.audio("bonjour")
         for _ in range(2):

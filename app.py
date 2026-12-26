@@ -11,7 +11,7 @@ import gradio as gr
 import api
 import documents
 import transcription
-from mise_en_page import paragraphs
+from mise_en_page import layout
 
 # Durée de conservation des fichiers audio et des documents générés
 FILES_MAX_AGE = 24 * 3600
@@ -148,9 +148,11 @@ def transcribe_to_docx(audio_paths, merge_into_one, progress=gr.Progress()):
                         desc=f"Fichier {idx}/{total_files} ({base_name})",
                     )
 
-                for text in paragraphs(segments):
-                    current_doc.add_paragraph(text)
-                    full_text.append(text)
+                blocks = layout(segments)
+                # Sous le titre du fichier, qui est plus bas dans un document groupé
+                chapter_level = 3 if merged_doc is not None and total_files > 1 else 2
+                documents.add_layout(current_doc, blocks, chapter_level)
+                full_text.extend(text for _, text in blocks)
 
                 if merged_doc is not None:
                     if total_files > 1 and idx < total_files:

@@ -115,6 +115,18 @@ class DocumentsTest(unittest.TestCase):
                 xml = "".join(archive.read(n).decode() for n in archive.namelist() if n.endswith(".xml"))
             self.assertEqual(set(re.findall(r'<w:lang [^>]*?w:val="([^"]+)"', xml)), {"fr-FR"})
 
+    def test_chapters_use_heading_styles(self):
+        from docx import Document
+
+        words = [[0, 1, " Commande,"], [1, 2, " nouveau"], [2, 3, " chapitre."], [5, 6, " Texte."]]
+        segments = json.dumps([{"text": "", "end": 6, "words": words}])
+        for content, style in (
+            (documents.single_document(DATE_1, segments), "Heading 2"),
+            (documents.grouped_document([(DATE_1, segments)]), "Heading 3"),
+        ):
+            found = [(p.style.name, p.text) for p in Document(io.BytesIO(content)).paragraphs]
+            self.assertEqual(found[-2:], [(style, "Chapitre"), ("Normal", "Texte.")])
+
     def test_grouped(self):
         content = documents.grouped_document(
             [(DATE_1, json.dumps([{"text": "Été", "end": 1}])), (DATE_2, None), (DATE_2, "[]")]

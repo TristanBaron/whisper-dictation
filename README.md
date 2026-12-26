@@ -12,6 +12,17 @@ Pensée pour être auto-hébergée et utilisable sans aucune configuration techn
 - **Export `.docx` natif** : génère un vrai fichier Word avec le même nom que l'audio d'origine, plus un aperçu texte dans la page.
 - **Build automatisé** : image Docker compilée et publiée sur GitHub Container Registry (`ghcr.io`) via GitHub Actions.
 
+## Commandes vocales
+
+Faire une pause d'environ une seconde, dire la commande, puis refaire une pause :
+
+| Dicté | Résultat |
+| :--- | :--- |
+| « Commande, à la ligne » ou « Commande, saut de ligne » | Nouveau paragraphe |
+| « Commande, nouveau chapitre » | Titre « Chapitre », à compléter |
+
+Sans le mot « commande » ou sans les deux pauses, les mots restent dans le texte. Si la phrase interrompue n'est pas terminée, un point est ajouté.
+
 ## Mémoire et fichiers temporaires
 
 Le modèle tourne dans un processus séparé, arrêté après `MODEL_IDLE_TIMEOUT` secondes d'inactivité : toute sa mémoire est alors rendue au système. Les fichiers audio et les documents générés par le site sont supprimés après 24 h environ.
@@ -51,6 +62,7 @@ services:
 | `AUTH_USER` | Nom d'utilisateur pour la connexion | aucun |
 | `AUTH_PASS` | Mot de passe pour la connexion | aucun |
 | `PARAGRAPH_PAUSE` | Silence (en secondes) à partir duquel on change de paragraphe, si la phrase est terminée | `2` |
+| `COMMAND_PAUSE` | Silence mesuré (en secondes) exigé avant et après une commande vocale | `0.5` |
 | `DATA_DIR` | Dossier des données de l'API | `/data` dans l'image, `./data` sinon |
 
 (Si AUTH_USER & AUTH_PASS ne sont pas définis, désactive la page de connexion **et l'API**)
@@ -104,7 +116,7 @@ dictee-whisper/
 ├── api.py                              # API du programme Windows + file d'attente
 ├── registre.py                         # Liste persistante des enregistrements (SQLite)
 ├── documents.py                        # Documents Word, commun au site et à l'API
-├── mise_en_page.py                     # Paragraphes selon les pauses
+├── mise_en_page.py                     # Paragraphes et commandes vocales
 ├── transcription.py                    # Pilotage du worker, commun au site et à l'API
 ├── worker.py                           # Transcription Whisper (processus séparé)
 ├── Dockerfile                          # Image Python 3.11-slim
