@@ -4,6 +4,8 @@ import io
 import json
 from datetime import datetime
 
+from mise_en_page import paragraphs
+
 MONTHS = (
     "janvier", "février", "mars", "avril", "mai", "juin",
     "juillet", "août", "septembre", "octobre", "novembre", "décembre",
@@ -38,7 +40,7 @@ def _add_notice(doc, text):
 
 
 def _add_text(doc, segments):
-    texts = [segment["text"] for segment in json.loads(segments) if segment["text"]]
+    texts = paragraphs(json.loads(segments))
     for text in texts:
         doc.add_paragraph(text)
     if not texts:

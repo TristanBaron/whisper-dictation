@@ -153,6 +153,14 @@ class ApiTest(unittest.TestCase):
         # L'autre PC obtient quand même le document individuel
         self.assertIn(shared.decode(), self.document(f"/api/enregistrements/{digest_of(shared)}/document"))
 
+    def test_paragraphs(self):
+        audio = self.audio("Un. [1] Deux. [3] Trois et [3] quatre. [3] Fin")
+        self.declare("pauses-0001", "PC 1", [audio])
+        self.upload("pauses-0001", audio)
+        self.wait("pauses-0001")
+        text = self.document(f"/api/enregistrements/{digest_of(audio)}/document")[1:]
+        self.assertEqual(text, ["Un. Deux.", "Trois et quatre.", f"Fin {self.name}"])
+
     def test_repeated_requests(self):
         audio = self.audio("bonjour")
         for _ in range(2):

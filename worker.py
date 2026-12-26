@@ -32,12 +32,14 @@ def main():
                 json.loads(line)["path"],
                 language="fr",
                 beam_size=5,
+                word_timestamps=True,  # pour mesurer les pauses
                 vad_filter=True,
                 vad_parameters=dict(min_silence_duration_ms=500),
             )
             send(type="info", duration=info.duration)
             for segment in segments:
-                send(type="segment", text=segment.text.strip(), end=segment.end)
+                words = [[word.start, word.end, word.word] for word in segment.words or []]
+                send(type="segment", text=segment.text.strip(), end=segment.end, words=words)
             send(type="done")
         except Exception as error:
             send(type="error", message=str(error))

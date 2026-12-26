@@ -41,6 +41,8 @@ jobs:
 
       - name: Test server
         run: |
+          python tests/test_mise_en_page.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/test_registre.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/test_api.py

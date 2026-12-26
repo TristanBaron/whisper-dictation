@@ -8,6 +8,7 @@ Pensée pour être auto-hébergée et utilisable sans aucune configuration techn
 
 - **Interface épurée** : un glisser-déposer, un bouton de lancement, une barre de progression et un bouton de téléchargement.
 - **Modèle optimisé CPU** : utilise `large-v3-turbo` quantifié en `int8` pour un excellent compromis vitesse/précision en français (avec filtre VAD pour ignorer les longs silences).
+- **Texte continu** : un nouveau paragraphe seulement après une longue pause en fin de phrase.
 - **Export `.docx` natif** : génère un vrai fichier Word avec le même nom que l'audio d'origine, plus un aperçu texte dans la page.
 - **Build automatisé** : image Docker compilée et publiée sur GitHub Container Registry (`ghcr.io`) via GitHub Actions.
 
@@ -49,6 +50,7 @@ services:
 | `MODEL_IDLE_TIMEOUT` | Temps d'inactivité (en secondes) avant le déchargement du modèle | `600` |
 | `AUTH_USER` | Nom d'utilisateur pour la connexion | aucun |
 | `AUTH_PASS` | Mot de passe pour la connexion | aucun |
+| `PARAGRAPH_PAUSE` | Silence (en secondes) à partir duquel on change de paragraphe, si la phrase est terminée | `2` |
 | `DATA_DIR` | Dossier des données de l'API | `/data` dans l'image, `./data` sinon |
 
 (Si AUTH_USER & AUTH_PASS ne sont pas définis, désactive la page de connexion **et l'API**)
@@ -102,6 +104,7 @@ dictee-whisper/
 ├── api.py                              # API du programme Windows + file d'attente
 ├── registre.py                         # Liste persistante des enregistrements (SQLite)
 ├── documents.py                        # Documents Word, commun au site et à l'API
+├── mise_en_page.py                     # Paragraphes selon les pauses
 ├── transcription.py                    # Pilotage du worker, commun au site et à l'API
 ├── worker.py                           # Transcription Whisper (processus séparé)
 ├── Dockerfile                          # Image Python 3.11-slim
@@ -126,6 +129,7 @@ Tests, sans télécharger le modèle :
 
 ```bash
 pip install httpx
+python tests/test_mise_en_page.py
 python tests/test_registre.py
 python tests/test_api.py
 ```

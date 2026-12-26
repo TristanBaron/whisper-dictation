@@ -1,6 +1,10 @@
-"""Faux modèle : le contenu du fichier « audio » décide de ce qui se passe."""
+"""Faux modèle : le contenu du fichier « audio » décide de ce qui se passe.
+
+« Un. [3] Deux. » donne deux segments séparés par 3 secondes de silence.
+"""
 
 import os
+import re
 import time
 from types import SimpleNamespace
 
@@ -24,7 +28,19 @@ class WhisperModel:
         def segments():
             if content.startswith("lent"):
                 time.sleep(1.5)
-            if not content.startswith("silence"):
-                yield SimpleNamespace(text=f" {content} ", end=1.0)
+            if content.startswith("silence"):
+                return
+            time_now = 0.0
+            for part in re.split(r"(\[\d+\])", content):
+                if re.fullmatch(r"\[\d+\]", part):
+                    time_now += int(part[1:-1])
+                    continue
+                words = []
+                for word in part.split():
+                    words.append(SimpleNamespace(start=time_now, end=time_now + 0.1, word=f" {word}"))
+                    time_now += 0.1
+                yield SimpleNamespace(
+                    text=f" {part.strip()} ", end=time_now, words=words if kwargs.get("word_timestamps") else None
+                )
 
         return segments(), SimpleNamespace(duration=1.0)

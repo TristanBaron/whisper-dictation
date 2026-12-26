@@ -54,7 +54,7 @@ def process_next():
                     if message["type"] == "info":
                         duration = message["duration"] or 1.0
                     elif message["type"] == "segment":
-                        segments.append({"text": message["text"], "end": message["end"]})
+                        segments.append({key: message[key] for key in ("text", "end", "words")})
                         current["progress"] = min(1.0, message["end"] / duration)
             except transcription.AudioError as error:
                 # Le worker va bien : inutile de recharger le modèle pour le suivant
