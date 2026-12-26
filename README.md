@@ -55,7 +55,7 @@ services:
 
 ## API
 
-Destinée au programme Windows. Toutes les routes demandent `AUTH_USER` et `AUTH_PASS` en HTTP Basic (UTF-8). Les erreurs sont de la forme `{"detail": "message"}`.
+Destinée au [programme Windows](client-windows/README.md), qui transcrit tout seul les dictées quand on branche le dictaphone. Toutes les routes demandent `AUTH_USER` et `AUTH_PASS` en HTTP Basic (UTF-8). Les erreurs sont de la forme `{"detail": "message"}`.
 
 | Route | Rôle |
 | :--- | :--- |
@@ -101,11 +101,12 @@ dictee-whisper/
 ├── app.py                              # Interface Gradio + export .docx
 ├── api.py                              # API du programme Windows + file d'attente
 ├── registre.py                         # Liste persistante des enregistrements (SQLite)
-├── documents.py                        # Documents Word de l'API
+├── documents.py                        # Documents Word, commun au site et à l'API
 ├── transcription.py                    # Pilotage du worker, commun au site et à l'API
 ├── worker.py                           # Transcription Whisper (processus séparé)
 ├── Dockerfile                          # Image Python 3.11-slim
 ├── requirements.txt                    # Dépendances Python
+├── client-windows/                     # Programme Windows (voir son README)
 ├── tests/                              # Tests avec un faux modèle
 └── .github/
     └── workflows/

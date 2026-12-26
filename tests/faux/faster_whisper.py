@@ -13,7 +13,9 @@ class WhisperModel:
 
     def transcribe(self, path, **kwargs):
         with open(path, "rb") as file:
-            content = file.read(1000).decode("utf-8", "replace")
+            raw = file.read(1000)
+        # Un vrai fichier audio : pas de texte à en tirer
+        content = "audio binaire" if b"\0" in raw else raw.decode("utf-8", "replace")
         if content.startswith("illisible"):
             raise ValueError("audio illisible")
         if content.startswith("plante"):

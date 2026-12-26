@@ -1,4 +1,4 @@
-"""Création des documents Word de l'API."""
+"""Création des documents Word."""
 
 import io
 import json
@@ -8,6 +8,22 @@ MONTHS = (
     "janvier", "février", "mars", "avril", "mai", "juin",
     "juillet", "août", "septembre", "octobre", "novembre", "décembre",
 )  # fmt: skip
+
+
+def new_document():
+    """Document vide en français : le modèle de python-docx est en anglais, et tout serait souligné."""
+    from docx import Document  # importé à la demande pour alléger le démarrage
+    from docx.oxml.ns import qn
+
+    doc = Document()
+    for lang in doc.styles.element.iter(qn("w:lang")):
+        lang.set(qn("w:val"), "fr-FR")
+    # Copie des styles pour Word 2010, elle aussi en anglais : sans elle, il utilise les styles normaux
+    for rel_id, rel in list(doc.part.rels.items()):
+        if rel.reltype.endswith("/stylesWithEffects"):
+            del doc.part.rels[rel_id]
+    doc.core_properties.language = "fr-FR"
+    return doc
 
 
 def title(date):
@@ -36,9 +52,7 @@ def _to_bytes(doc):
 
 
 def single_document(date, segments):
-    from docx import Document  # importé à la demande pour alléger le démarrage
-
-    doc = Document()
+    doc = new_document()
     doc.add_heading(title(date), level=1)
     _add_text(doc, segments)
     return _to_bytes(doc)
@@ -46,9 +60,7 @@ def single_document(date, segments):
 
 def grouped_document(recordings):
     """Réunit des couples (date, segments). segments vaut None si la transcription a échoué."""
-    from docx import Document
-
-    doc = Document()
+    doc = new_document()
     doc.add_heading("Dictées regroupées", level=1)
     for index, (date, segments) in enumerate(recordings):
         if index:
